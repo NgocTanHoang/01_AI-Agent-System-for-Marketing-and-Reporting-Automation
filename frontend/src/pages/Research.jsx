@@ -29,8 +29,20 @@ function Research() {
                 <li>Channel: {item.channel}</li>
                 <li>Budget: {item.budget_suggestion}</li>
                 <li>KPI Target: {item.kpi_target}</li>
+                <li>Expected Impact: {item.expected_impact}</li>
+                <li>Confidence: {item.confidence_level}</li>
                 <li>Risk: {item.risk}</li>
               </ul>
+              {item.action_items?.length ? (
+                <div className="mt-3 rounded-xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Action Items</p>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">
+                    {item.action_items.map((action) => (
+                      <li key={action}>{action}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </div>
           ))}
           <div className="rounded-2xl border border-blue-400/20 bg-blue-500/10 p-4 text-sm text-blue-100">

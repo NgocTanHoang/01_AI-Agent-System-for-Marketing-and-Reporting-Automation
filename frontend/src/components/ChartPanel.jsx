@@ -28,19 +28,12 @@ ChartJS.register(
   Filler,
 )
 
-function chartComponent(type) {
-  switch (type) {
-    case "line":
-      return Line
-    case "doughnut":
-      return Doughnut
-    case "radar":
-      return Radar
-    case "scatter":
-      return Scatter
-    default:
-      return Bar
-  }
+const CHART_COMPONENTS = {
+  bar: Bar,
+  line: Line,
+  doughnut: Doughnut,
+  radar: Radar,
+  scatter: Scatter,
 }
 
 function ChartPanel({ chart }) {
@@ -48,7 +41,7 @@ function ChartPanel({ chart }) {
     return null
   }
 
-  const Component = chartComponent(chart.chart_type)
+  const Component = CHART_COMPONENTS[chart.chart_type] || CHART_COMPONENTS.bar
   const data = {
     labels: chart.labels,
     datasets: chart.datasets,
@@ -68,10 +61,13 @@ function ChartPanel({ chart }) {
                 labels: { color: "#cbd5e1" },
               },
             },
-            scales: chart.chart_type === "radar" || chart.chart_type === "doughnut" ? undefined : {
-              x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } },
-              y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } },
-            },
+            scales:
+              chart.chart_type === "radar" || chart.chart_type === "doughnut"
+                ? undefined
+                : {
+                    x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } },
+                    y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } },
+                  },
           }}
         />
       </div>

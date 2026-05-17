@@ -38,6 +38,14 @@ def require_env(name: str) -> str:
     return value
 
 
+def require_any_env(names: list[str]) -> str:
+    for name in names:
+        value = os.getenv(name, "").strip()
+        if value:
+            return value
+    raise SystemExit(f"Missing required environment variables: one of {', '.join(names)}")
+
+
 def http_json(url: str, method: str = "GET", payload: dict | None = None) -> dict:
     data = None
     headers = {"Content-Type": "application/json"}
@@ -89,7 +97,7 @@ def main() -> None:
     args = parser.parse_args()
 
     load_dotenv(PROJECT_ROOT / ".env")
-    require_env("NVIDIA_API_KEY")
+    require_any_env(["NVIDIA_NIM_API_KEY", "NVIDIA_API_KEY"])
     require_env("OPENROUTER_API_KEY")
     if os.getenv("ENABLE_MOCK_LLM", "").lower() in {"1", "true", "yes", "on"}:
         raise SystemExit("ENABLE_MOCK_LLM must be false for live API smoke.")

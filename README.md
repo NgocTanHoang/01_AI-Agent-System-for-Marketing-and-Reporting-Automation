@@ -1,124 +1,218 @@
-# Obsidian Intelligence System - AI Marketing Agent Dashboard V2.0
+# Obsidian Intelligence System
 
-Obsidian Intelligence System là bản refactor của hệ thống marketing intelligence theo hướng backend-first:
+## 1. What this project does
 
-- FastAPI backend với contract API rõ ràng
-- Multi-agent pipeline có `run_id`, trạng thái, agent logs, dashboard artifacts và report artifacts
-- KPI marketing được tính deterministic bằng Python, không giao cho LLM
-- Model router: NVIDIA primary, OpenRouter fallback, có mock mode và throttle cho NVIDIA
-- React/Vite frontend với dashboard dark cyber-enterprise và Chart.js
+This project is an AI-assisted marketing intelligence MVP with:
 
-## Kiến trúc
+- a FastAPI backend
+- a React/Vite dashboard
+- a multi-agent analysis pipeline
+- deterministic KPI calculation from a demo SQLite dataset
+- mock mode for zero-key local demos
+- live mode with NVIDIA NIM and OpenRouter when keys are available
 
-- [app.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/app.py): FastAPI app
-- [main.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/main.py): CLI batch runner
-- [src/obsidian/schemas.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/obsidian/schemas.py): Pydantic contracts
-- [src/obsidian/repository.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/obsidian/repository.py): database/report persistence
-- [src/obsidian/metrics.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/obsidian/metrics.py): deterministic KPI engine
-- [src/obsidian/llm.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/obsidian/llm.py): model router và throttle
-- [src/obsidian/search.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/obsidian/search.py): DDGS search wrapper
-- [src/obsidian/agents.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/obsidian/agents.py): agent orchestration
-- [src/obsidian/pipeline.py](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/obsidian/pipeline.py): pipeline service, state, artifacts
-- [frontend/src](C:/Users/Ngoc%20Tan/.codex/worktrees/a9ea/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/frontend/src): dashboard V2
+The goal is simple: clone the repo, run one setup command, start the stack, and validate the MVP in 5-10 minutes.
 
-## API bắt buộc
+## 2. Requirements
 
-- `POST /api/run-pipeline`
-- `GET /api/pipeline-status`
-- `GET /api/agent-logs`
-- `GET /api/dashboard-data`
-- `GET /api/reports`
-- `GET /api/report/{id}`
-- `GET /api/model-info`
-- `GET /api/health`
+- Python 3.11+
+- Node.js 20+ and npm
+- Docker Desktop or Docker Engine + Docker Compose plugin (optional, for container runs)
 
-## Biến môi trường
+## 3. Quick Start - Mock Mode
 
-Tạo `.env` từ `.env.example`.
+Mock mode is the default path for a fresh clone. It does not require API keys.
 
-Biến chính:
+### Windows PowerShell
+
+```powershell
+git clone <your-repo-url>
+cd "01_AI Agent System for Marketing and Reporting Automation"
+.\scripts\setup.ps1
+.\scripts\dev.ps1
+```
+
+Smoke test:
+
+```powershell
+.\scripts\smoke.ps1
+```
+
+### Linux / macOS
+
+```bash
+git clone <your-repo-url>
+cd "01_AI Agent System for Marketing and Reporting Automation"
+chmod +x scripts/*.sh
+./scripts/setup.sh
+./scripts/dev.sh
+```
+
+Smoke test:
+
+```bash
+./scripts/smoke.sh
+```
+
+Default mock behavior:
+
+- `ENABLE_MOCK_LLM=true`
+- `DDGS_ENABLED=false`
+- demo database auto-bootstraps if missing
+
+## 4. Quick Start - Docker
+
+Docker also defaults to mock mode when no local env file is present.
+
+```powershell
+docker compose -f infra/docker/docker-compose.yml up --build
+```
+
+Open:
+
+- backend health: [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)
+
+Optional worker run:
+
+```powershell
+docker compose -f infra/docker/docker-compose.yml --profile batch up --build ai-marketing-worker
+```
+
+## 5. Quick Start - Live NVIDIA / OpenRouter
+
+Copy a template and add your own keys.
+
+### Windows PowerShell
+
+```powershell
+Copy-Item production.env.example .env.local
+notepad .env.local
+```
+
+### Linux / macOS
+
+```bash
+cp production.env.example .env.local
+$EDITOR .env.local
+```
+
+Required live settings:
 
 ```env
-NVIDIA_NIM_API_KEY=
+ENABLE_MOCK_LLM=false
+DDGS_ENABLED=true
 NVIDIA_API_KEY=
 OPENROUTER_API_KEY=
-MODEL_PROVIDER=auto
-ENABLE_MOCK_LLM=true
-DDGS_ENABLED=true
-NVIDIA_RPM_LIMIT=40
-OPENROUTER_MODEL_ID=openai/gpt-oss-120b:free
-OPENROUTER_MODEL_NAME=gpt-oss-120b (free)
-OPENROUTER_MODEL_CONTEXT_WINDOW=131K
-VITE_API_BASE_URL=
 ```
 
-## Chạy local backend
+Then run:
 
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt -r requirements-dev.txt
-python src/init_db.py
-python -m uvicorn app:app --reload --host 0.0.0.0 --port 8000
+```powershell
+.\scripts\dev.ps1
 ```
 
-## Chạy local frontend
+or
 
 ```bash
+./scripts/dev.sh
+```
+
+Live provider smoke:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\smoke_live_providers.py --mode auto
+```
+
+## 6. Running tests
+
+### Backend
+
+```powershell
+.\.venv\Scripts\python.exe -m compileall app.py main.py src tests
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+### Frontend
+
+```powershell
 cd frontend
-npm ci
-npm run dev
-```
-
-`VITE_API_BASE_URL` có thể để trống để frontend dùng same-host relative path hoặc Vite proxy.
-
-## Chạy pipeline batch
-
-Mock mode:
-
-```bash
-set ENABLE_MOCK_LLM=true
-set DDGS_ENABLED=false
-python main.py
-```
-
-Live mode:
-
-```bash
-set ENABLE_MOCK_LLM=false
-set DDGS_ENABLED=true
-python main.py
-```
-
-## Docker
-
-```bash
-docker build -f infra/docker/Dockerfile .
-docker build -f infra/docker/Dockerfile.worker .
-docker compose -f infra/docker/docker-compose.yml up --build ai-marketing-web
-```
-
-## Test
-
-```bash
-python -m compileall app.py main.py src tests
-python -m pytest tests -q
-cd frontend
+npm run lint
 npm run build
 ```
 
-## Report output
+### Preflight and local smoke
 
-Report chuẩn mới:
+```powershell
+.\.venv\Scripts\python.exe scripts\preflight.py
+.\.venv\Scripts\python.exe scripts\smoke_local.py --mode mock
+```
 
-1. Executive Summary
-2. Data Sources
-3. Campaign Performance Overview
-4. Product Performance Analysis
-5. Market & Technology Signals
-6. Key Charts Interpretation
-7. Strategic Insights
-8. Recommended Campaigns
-9. Product Focus Plan
-10. Risks & Limitations
-11. Next Actions
+## 7. Troubleshooting
+
+### Docker daemon not running
+
+- Start Docker Desktop or your local Docker service.
+- Re-run `docker version` and `docker compose version`.
+
+### WSL docker-desktop stopped
+
+- Open Docker Desktop and confirm the WSL integration is active.
+- If needed, restart Docker Desktop and retry `docker compose`.
+
+### Missing API key
+
+- Use mock mode:
+  - `ENABLE_MOCK_LLM=true`
+  - `DDGS_ENABLED=false`
+- Or add keys in `.env.local` for live mode.
+
+### NVIDIA rate limit
+
+- Lower concurrency by keeping one pipeline run at a time.
+- Adjust `NVIDIA_RPM_LIMIT` in `.env.local`.
+- Keep `ENABLE_LLM_REPORT_WRITER=false` for deterministic report generation.
+
+### Frontend cannot connect to backend
+
+- Confirm backend is reachable at `http://127.0.0.1:8000/api/health`.
+- If needed, set `VITE_API_BASE_URL=http://127.0.0.1:8000`.
+
+### Port already in use
+
+- Backend default: `8000`
+- Frontend default: `5173`
+- Change ports in `scripts/dev.ps1`, `scripts/dev.sh`, or stop the conflicting process.
+
+### npm install fail
+
+- Confirm Node.js 20+ and npm are installed.
+- Retry from `frontend/` with `npm ci`.
+
+### Python dependency fail
+
+- Confirm Python 3.11+.
+- Recreate the virtual environment:
+
+```powershell
+Remove-Item -Recurse -Force .venv
+.\scripts\setup.ps1
+```
+
+## 8. Architecture summary
+
+- `app.py`: FastAPI control plane
+- `main.py`: batch entrypoint
+- `src/obsidian/pipeline.py`: orchestration, state, artifact generation
+- `src/obsidian/repository.py`: database + report persistence
+- `src/obsidian/metrics.py`: deterministic KPI computation
+- `src/obsidian/agents.py`: agent prompts and recommendation generation
+- `src/obsidian/reporting.py`: deterministic executive report composer
+- `frontend/src`: dashboard UI
+
+## 9. Deployment notes
+
+- Mock mode is the safest default for demos and clean-clone verification.
+- Live mode should use your own `.env.local` or deployment secret manager.
+- The app auto-bootstraps demo data if the SQLite database is missing.
+- Docker Compose mounts `data/` and `logs/` for persistent local artifacts.
+- Container logging uses rotation with `max-size=10m` and `max-file=3`.

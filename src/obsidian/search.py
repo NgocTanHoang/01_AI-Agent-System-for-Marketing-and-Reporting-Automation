@@ -9,7 +9,7 @@ from ddgs import DDGS
 
 class DDGSSearchTool:
     def __init__(self) -> None:
-        self.enabled = os.getenv("DDGS_ENABLED", "true").lower() in {"1", "true", "yes", "on"}
+        self.enabled = os.getenv("DDGS_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
 
     def search(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
         if not self.enabled:

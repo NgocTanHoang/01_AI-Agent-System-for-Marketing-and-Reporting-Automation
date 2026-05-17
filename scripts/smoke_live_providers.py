@@ -24,6 +24,14 @@ def require_env(name: str) -> str:
     return value
 
 
+def require_any_env(names: list[str]) -> str:
+    for name in names:
+        value = os.getenv(name, "").strip()
+        if value:
+            return value
+    raise SystemExit(f"Missing required environment variables: one of {', '.join(names)}")
+
+
 def mask(value: str) -> str:
     if len(value) < 10:
         return "***"
@@ -128,7 +136,7 @@ def main() -> None:
     load_dotenv(PROJECT_ROOT / ".env")
     require_env("OPENROUTER_API_KEY")
     if not args.force_openrouter_fallback:
-        require_env("NVIDIA_API_KEY")
+        require_any_env(["NVIDIA_NIM_API_KEY", "NVIDIA_API_KEY"])
 
     payload = {
         "env": {

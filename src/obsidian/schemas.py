@@ -42,8 +42,11 @@ class Recommendation(BaseModel):
     channel: str
     budget_suggestion: str
     kpi_target: str
+    expected_impact: str
     rationale: str
     risk: str
+    confidence_level: str
+    action_items: list[str] = Field(default_factory=list)
 
 
 class DashboardData(BaseModel):

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import os
+import asyncio
+import json
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from src.config import DATABASE_PATH, PROCESSED_DATA_DIR, get_runtime_model_info, load_pipeline_settings
 from src.init_db import init_db
@@ -26,9 +28,11 @@ def _ensure_database_ready() -> None:
 _ensure_database_ready()
 
 app = FastAPI(title="Obsidian Intelligence System - AI Marketing Agent Dashboard V2.0")
+
+cors_origins = [origin.strip() for origin in os.getenv("CORS_ALLOW_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000").split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins or ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -47,8 +51,9 @@ async def root() -> dict[str, str]:
 @app.get("/api/health")
 async def get_health() -> JSONResponse:
     runtime = get_runtime_model_info(settings=SETTINGS)
+    schema_errors = REPOSITORY.validate_schema()
     payload = HealthPayload(
-        status="ok" if DATABASE_PATH.exists() else "degraded",
+        status="ok" if DATABASE_PATH.exists() and not schema_errors else "degraded",
         database_exists=DATABASE_PATH.exists(),
         processed_reports=len(list(PROCESSED_DATA_DIR.glob("Obsidian_Intelligence_Report_*.md"))),
         latest_report=REPOSITORY.latest_report_name(),
@@ -57,7 +62,7 @@ async def get_health() -> JSONResponse:
             "primary": runtime["primary_model"]["api_connected"],
             "backup": runtime["backup_provider"]["api_connected"],
         },
-        mock_mode=os.getenv("ENABLE_MOCK_LLM", "false").lower() in {"1", "true", "yes", "on"},
+        mock_mode=os.getenv("ENABLE_MOCK_LLM", "true").lower() in {"1", "true", "yes", "on"},
     )
     return JSONResponse(
         status_code=200 if payload.status == "ok" else 503,
@@ -118,10 +123,40 @@ async def get_model_info() -> dict:
     runtime = get_runtime_model_info(settings=SETTINGS)
     runtime["router"] = {
         "selected_mode": os.getenv("MODEL_PROVIDER", "auto"),
-        "mock_mode": os.getenv("ENABLE_MOCK_LLM", "false").lower() in {"1", "true", "yes", "on"},
+        "mock_mode": os.getenv("ENABLE_MOCK_LLM", "true").lower() in {"1", "true", "yes", "on"},
         "nvidia_rpm_limit": int(os.getenv("NVIDIA_RPM_LIMIT", "40")),
     }
     return runtime
+
+
+@app.get("/api/run-history")
+async def run_history(limit: int = 20) -> dict[str, list[dict]]:
+    safe_limit = min(max(limit, 1), 100)
+    return {"runs": PIPELINE.get_run_history(limit=safe_limit)}
+
+
+def _sse_frame(payload: dict) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+@app.get("/api/stream/pipeline-status")
+async def stream_pipeline_status() -> StreamingResponse:
+    async def event_stream():
+        for _ in range(15):
+            yield _sse_frame(PIPELINE.get_status().model_dump(mode="json"))
+            await asyncio.sleep(2)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@app.get("/api/stream/agent-logs")
+async def stream_agent_logs(run_id: str | None = None) -> StreamingResponse:
+    async def event_stream():
+        for _ in range(15):
+            yield _sse_frame({"logs": PIPELINE.get_agent_logs(run_id=run_id)})
+            await asyncio.sleep(2)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @app.get("/api/pipeline-logs")

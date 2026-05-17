@@ -141,7 +141,7 @@ def init_db(db_path: str = DB_PATH) -> None:
 
     if os.path.exists(db_path):
         os.remove(db_path)
-        print(f"🗑  Đã xóa database cũ: {db_path}")
+        print(f"Removed existing database: {db_path}")
 
     with sqlite3.connect(db_path) as conn:
         cursor = conn.cursor()
@@ -231,12 +231,12 @@ def init_db(db_path: str = DB_PATH) -> None:
         conn.commit()
 
     print(
-        f"✅ Database đã sẵn sàng tại: {os.path.abspath(db_path)}\n"
-        f"   - competitor_products : {len(competitors)} records\n"
-        f"   - marketing_campaigns : {len(campaigns)} records\n"
-        f"   - social_sentiment    : {len(sentiments)} records\n"
-        f"   - sales               : {len(sales)} records\n"
-        f"   - sales_performance   : {len(performance)} records"
+        f"Database initialized at: {os.path.abspath(db_path)}\n"
+        f"  - competitor_products : {len(competitors)} records\n"
+        f"  - marketing_campaigns : {len(campaigns)} records\n"
+        f"  - social_sentiment    : {len(sentiments)} records\n"
+        f"  - sales               : {len(sales)} records\n"
+        f"  - sales_performance   : {len(performance)} records"
     )
 
 

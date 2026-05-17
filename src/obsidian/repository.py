@@ -150,3 +150,28 @@ class DatabaseTool:
     def latest_report_name(self) -> str | None:
         reports = self.list_reports()
         return reports[0]["filename"] if reports else None
+
+    def list_runs(self, limit: int = 20) -> list[dict[str, Any]]:
+        runs: list[dict[str, Any]] = []
+        for dashboard_path in sorted(self.runs_dir.glob("*_dashboard.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+            try:
+                payload = json.loads(dashboard_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            last_run = payload.get("last_run", {})
+            run_id = last_run.get("run_id") or dashboard_path.stem.replace("_dashboard", "")
+            report_path = last_run.get("report_path")
+            runs.append(
+                {
+                    "run_id": run_id,
+                    "status": last_run.get("status", "unknown"),
+                    "started_at": last_run.get("started_at"),
+                    "completed_at": last_run.get("completed_at"),
+                    "report_path": report_path,
+                    "dashboard_path": str(dashboard_path),
+                    "report_exists": bool(report_path and Path(report_path).exists()),
+                }
+            )
+            if len(runs) >= limit:
+                break
+        return runs

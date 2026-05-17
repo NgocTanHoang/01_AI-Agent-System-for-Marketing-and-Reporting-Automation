@@ -32,6 +32,8 @@ def test_obsidian_api_endpoints(tmp_path, monkeypatch):
     dashboard = client.get("/api/dashboard-data")
     reports = client.get("/api/reports")
     logs = client.get("/api/agent-logs")
+    run_history = client.get("/api/run-history")
+    status_stream = client.get("/api/stream/pipeline-status")
     report = client.get(f"/api/report/{reports.json()['reports'][0]['id']}")
 
     assert health.status_code == 200
@@ -39,12 +41,18 @@ def test_obsidian_api_endpoints(tmp_path, monkeypatch):
     assert dashboard.status_code == 200
     assert reports.status_code == 200
     assert logs.status_code == 200
+    assert run_history.status_code == 200
+    assert status_stream.status_code == 200
+    assert status_stream.headers["content-type"].startswith("text/event-stream")
     assert report.status_code == 200
     assert status.json()["status"] == "COMPLETED"
     assert dashboard.json()["last_run"]["run_id"] == "apitest01"
     assert "kpi_cards" in dashboard.json()
     assert reports.json()["reports"][0]["filename"].endswith(".md")
+    assert run_history.json()["runs"][0]["run_id"] == "apitest01"
     assert report.json()["content"].startswith("# Obsidian Intelligence Report")
+    assert "### SWOT" in report.json()["content"]
+    assert "- Expected impact:" in report.json()["content"]
     assert result["status"] == "COMPLETED"
 
 

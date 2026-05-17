@@ -34,7 +34,7 @@ function Reports() {
               className={`w-full rounded-2xl border p-4 text-left ${activeReport?.id === report.id ? "border-blue-400/40 bg-blue-500/10" : "border-white/10 bg-[#0f1220]"}`}
             >
               <p className="font-semibold text-white">{report.filename}</p>
-              <p className="mt-2 text-xs text-slate-400">{new Date(report.created_at).toLocaleString()} · {report.size_kb} KB</p>
+              <p className="mt-2 text-xs text-slate-400">{new Date(report.created_at).toLocaleString()} - {report.size_kb} KB</p>
             </button>
           ))}
         </div>

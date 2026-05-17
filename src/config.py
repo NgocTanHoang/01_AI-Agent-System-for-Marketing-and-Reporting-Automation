@@ -22,6 +22,7 @@ for directory in [CONFIG_DIR, DATA_DIR, RAW_DATA_DIR, PROCESSED_DATA_DIR, LOGS_D
 
 # Load environment variables
 load_dotenv(PROJECT_ROOT / ".env")
+load_dotenv(PROJECT_ROOT / ".env.local")
 
 # --- APP CONFIGURATION ---
 DATABASE_PATH = RAW_DATA_DIR / "marketing_intelligence.db"

@@ -49,7 +49,7 @@ class ModelRouterTool:
         self.backup = settings["llm"]["backup"]
         self.primary_rpm = int(os.getenv("NVIDIA_RPM_LIMIT", "40"))
         self.mode_provider = os.getenv("MODEL_PROVIDER", "auto").lower()
-        self.mock_mode = os.getenv("ENABLE_MOCK_LLM", "false").lower() in {"1", "true", "yes", "on"}
+        self.mock_mode = os.getenv("ENABLE_MOCK_LLM", "true").lower() in {"1", "true", "yes", "on"}
         self.rate_limiter = _RateLimiter(self.primary_rpm)
 
     def _providers(self) -> list[tuple[str, dict, str | None]]:

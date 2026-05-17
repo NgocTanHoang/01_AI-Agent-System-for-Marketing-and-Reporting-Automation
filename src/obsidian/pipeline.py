@@ -5,6 +5,7 @@ import os
 import threading
 import time
 import uuid
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from typing import Any
 from src.config import PROCESSED_DATA_DIR, load_pipeline_settings, setup_logging
 from src.memory import count_signals_for_run, log_run, write_signal
 from src.obsidian.agents import ObsidianAgents
-from src.obsidian.llm import ModelRouterTool
+from src.obsidian.llm import LLMResponse, ModelRouterTool
 from src.obsidian.metrics import MetricsTool
 from src.obsidian.reporting import ReportExportTool, format_currency
 from src.obsidian.repository import DatabaseTool
@@ -22,6 +23,7 @@ from src.runtime_data import build_signal_fallback_entries
 
 
 logger = setup_logging("obsidian_pipeline")
+ENABLE_LLM_REPORT_WRITER = os.getenv("ENABLE_LLM_REPORT_WRITER", "false").lower() in {"1", "true", "yes", "on"}
 
 
 class ObsidianPipelineService:
@@ -37,6 +39,29 @@ class ObsidianPipelineService:
         self.agent_logs: list[AgentLogEntry] = []
         self.lock = threading.Lock()
         self.state_file = PROCESSED_DATA_DIR / "obsidian_pipeline_state.json"
+        self._restore_state()
+
+    def _restore_state(self) -> None:
+        if not self.state_file.exists():
+            return
+        try:
+            restored = PipelineState.model_validate_json(self.state_file.read_text(encoding="utf-8"))
+            if restored.status == "RUNNING":
+                restored.status = "FAILED"
+                restored.completed_at = datetime.utcnow()
+                restored.error = "Pipeline state was restored after process restart during an active run."
+                for agent in restored.agent_status:
+                    if agent.status == "running":
+                        agent.status = "failed"
+                        agent.error = restored.error
+            self.state = restored
+            if restored.run_id:
+                self.agent_logs = [
+                    AgentLogEntry.model_validate(item)
+                    for item in self.get_agent_logs(run_id=restored.run_id)
+                ]
+        except Exception as exc:
+            logger.warning("Failed to restore pipeline state from %s: %s", self.state_file, exc)
 
     def _save_state(self) -> None:
         self.state_file.write_text(
@@ -73,7 +98,18 @@ class ObsidianPipelineService:
         records = self.agent_logs
         if run_id:
             records = [item for item in records if item.run_id == run_id]
-        return [item.model_dump() for item in records]
+        if records:
+            return [item.model_dump(mode="json") for item in records]
+
+        target_run = run_id or self.state.run_id
+        if not target_run:
+            return []
+        logs_path = self.repository.runs_dir / f"{target_run}_agent_logs.json"
+        if not logs_path.exists():
+            return []
+        with suppress(OSError, json.JSONDecodeError):
+            return json.loads(logs_path.read_text(encoding="utf-8"))
+        return []
 
     def _build_kpi_cards(self, metrics: dict[str, Any]) -> list[KPIValue]:
         missing = metrics["unavailable_metrics"]
@@ -227,7 +263,10 @@ class ObsidianPipelineService:
         )
 
     def _ensure_signal_updates(self, report_content: str, run_id: str) -> int:
-        recent_count = count_signals_for_run(run_id=run_id, minutes=10)
+        recent_count = count_signals_for_run(
+            run_id=run_id,
+            minutes=self.settings["pipeline"]["signal_recent_window_minutes"],
+        )
         if recent_count >= 3:
             return recent_count
 
@@ -254,6 +293,7 @@ class ObsidianPipelineService:
     def run_pipeline_sync(self, run_id: str | None = None) -> dict[str, Any]:
         with self.lock:
             run_id = run_id or uuid.uuid4().hex[:8]
+            self.agent_logs = [entry for entry in self.agent_logs if entry.run_id != run_id]
             self.state = PipelineState(
                 run_id=run_id,
                 status="RUNNING",
@@ -310,24 +350,38 @@ class ObsidianPipelineService:
             recommendations = self.agents.build_recommendations(metrics)
 
             self._set_agent_status("Report Writer Agent", "running")
-            report_result = self.router.complete(
-                agent_name="Report Writer Agent",
-                system_prompt="You write structured executive reports from deterministic KPI data. Always preserve the given headings.",
-                user_prompt=(
-                    f"Metrics: {metrics}\n"
-                    f"Data Analyst: {outputs['Data Analyst Agent']}\n"
-                    f"Market Research: {outputs['Market Research Agent']}\n"
-                    f"Campaign Performance: {outputs['Campaign Performance Agent']}\n"
-                    f"Product Strategy: {outputs['Product Strategy Agent']}\n"
-                    f"Insight Synthesis: {outputs['Insight Synthesizer Agent']}\n"
-                    f"Recommendations: {[item.model_dump() for item in recommendations]}\n"
-                    "Write the Obsidian Intelligence Report with the provided 11 section headings."
-                ),
-                fallback_builder=lambda: self.report_exporter.build_report(run_id, metrics, outputs, search_results, recommendations),
-            )
-            report_markdown = report_result.content
-            if "# Obsidian Intelligence Report" not in report_markdown:
+            if ENABLE_LLM_REPORT_WRITER:
+                report_result = self.router.complete(
+                    agent_name="Report Writer Agent",
+                    system_prompt="You write structured executive reports from deterministic KPI data. Always preserve the given headings.",
+                    user_prompt=(
+                        f"Metrics: {metrics}\n"
+                        f"Data Analyst: {outputs['Data Analyst Agent']}\n"
+                        f"Market Research: {outputs['Market Research Agent']}\n"
+                        f"Campaign Performance: {outputs['Campaign Performance Agent']}\n"
+                        f"Product Strategy: {outputs['Product Strategy Agent']}\n"
+                        f"Insight Synthesis: {outputs['Insight Synthesizer Agent']}\n"
+                        f"Recommendations: {[item.model_dump() for item in recommendations]}\n"
+                        "Write the Obsidian Intelligence Report with the provided 11 section headings."
+                    ),
+                    fallback_builder=lambda: self.report_exporter.build_report(run_id, metrics, outputs, search_results, recommendations),
+                )
+                report_markdown = report_result.content
+            else:
                 report_markdown = self.report_exporter.build_report(run_id, metrics, outputs, search_results, recommendations)
+                report_result = LLMResponse(
+                    content="Deterministic report generated.",
+                    provider="deterministic",
+                    model="report-exporter",
+                    latency_ms=0,
+                    used_mock=True,
+                    error="LLM report writer disabled for deterministic production mode.",
+                )
+
+            if not self.report_exporter.report_meets_contract(report_markdown):
+                report_markdown = self.report_exporter.build_report(run_id, metrics, outputs, search_results, recommendations)
+                if report_result.provider not in {"deterministic", "fallback"}:
+                    report_result.error = "LLM report replaced because the output failed report contract validation."
             outputs["Report Writer Agent"] = report_markdown
             self._set_agent_status("Report Writer Agent", "completed", summary="Report generated.", provider=report_result.provider, model=report_result.model, latency_ms=report_result.latency_ms, error=report_result.error)
             self._log_agent(run_id, "Report Writer Agent", "completed", "Structured report generated.")
@@ -395,6 +449,10 @@ class ObsidianPipelineService:
             self.state.status = "FAILED"
             self.state.completed_at = datetime.utcnow()
             self.state.error = str(exc)
+            for agent in self.state.agent_status:
+                if agent.status == "running":
+                    agent.status = "failed"
+                    agent.error = str(exc)
             self._save_state()
             self._log_agent(self.state.run_id or run_id or "unknown", "Pipeline", "failed", str(exc))
             log_run(
@@ -428,3 +486,6 @@ class ObsidianPipelineService:
                 last_run={"run_id": target_run, "status": self.state.status},
             ).model_dump(mode="json")
         return json.loads(dashboard_path.read_text(encoding="utf-8"))
+
+    def get_run_history(self, limit: int = 20) -> list[dict[str, Any]]:
+        return self.repository.list_runs(limit=limit)

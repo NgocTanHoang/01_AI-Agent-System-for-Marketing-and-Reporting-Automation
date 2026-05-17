@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { NavLink, Outlet } from "react-router-dom"
 import { api } from "../api/api"
 
 const NAV_ITEMS = [
-  { to: "/overview", label: "Overview", icon: "◉" },
-  { to: "/analytics", label: "Analytics", icon: "△" },
-  { to: "/agents", label: "Agents", icon: "◎" },
-  { to: "/research", label: "Research", icon: "◇" },
-  { to: "/reports", label: "Reports", icon: "▣" },
+  { to: "/overview", label: "Overview", icon: "OV" },
+  { to: "/analytics", label: "Analytics", icon: "AN" },
+  { to: "/agents", label: "Agents", icon: "AG" },
+  { to: "/research", label: "Research", icon: "RS" },
+  { to: "/reports", label: "Reports", icon: "RP" },
 ]
 
 function Layout() {
@@ -21,7 +21,7 @@ function Layout() {
   const [busy, setBusy] = useState(false)
   const runId = status?.run_id || dashboard?.last_run?.run_id || ""
 
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     const [healthData, modelData, statusData, dashboardData, reportData] = await Promise.all([
       api.health(),
       api.modelInfo(),
@@ -36,11 +36,22 @@ function Layout() {
     setDashboard(dashboardData)
     setReports(reportData.reports || [])
     setLogs(logData.logs || [])
-  }
+  }, [])
 
   useEffect(() => {
-    loadAll().catch(console.error)
-  }, [])
+    let cancelled = false
+    const timer = setTimeout(() => {
+      loadAll().catch((error) => {
+        if (!cancelled) {
+          console.error(error)
+        }
+      })
+    }, 0)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [loadAll])
 
   useEffect(() => {
     if (!status || status.status !== "RUNNING") {
@@ -50,9 +61,9 @@ function Layout() {
       loadAll().catch(console.error)
     }, 3000)
     return () => clearInterval(timer)
-  }, [status?.status, runId])
+  }, [loadAll, runId, status])
 
-  const runPipeline = async () => {
+  const runPipeline = useCallback(async () => {
     setBusy(true)
     try {
       await api.runPipeline()
@@ -62,21 +73,24 @@ function Layout() {
     } finally {
       setBusy(false)
     }
-  }
+  }, [loadAll])
 
-  const context = useMemo(() => ({
-    health,
-    modelInfo,
-    status,
-    dashboard,
-    reports,
-    logs,
-    activeReport,
-    setActiveReport,
-    refresh: loadAll,
-    runPipeline,
-    busy,
-  }), [health, modelInfo, status, dashboard, reports, logs, activeReport, busy])
+  const context = useMemo(
+    () => ({
+      health,
+      modelInfo,
+      status,
+      dashboard,
+      reports,
+      logs,
+      activeReport,
+      setActiveReport,
+      refresh: loadAll,
+      runPipeline,
+      busy,
+    }),
+    [health, modelInfo, status, dashboard, reports, logs, activeReport, loadAll, runPipeline, busy],
+  )
 
   return (
     <div className="min-h-screen bg-[#080a10] text-white">
@@ -95,7 +109,7 @@ function Layout() {
                   `flex items-center gap-3 rounded-2xl px-4 py-3 text-sm transition ${isActive ? "bg-gradient-to-r from-blue-500/25 to-violet-500/25 text-white shadow-[0_0_20px_rgba(99,102,241,0.25)]" : "text-slate-300 hover:bg-white/5"}`
                 }
               >
-                <span className="text-lg">{item.icon}</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 text-[11px] font-semibold">{item.icon}</span>
                 <span>{item.label}</span>
               </NavLink>
             ))}
@@ -139,7 +153,7 @@ function Layout() {
                     `flex min-w-[64px] flex-col items-center gap-1 rounded-2xl px-3 py-2 text-[11px] ${isActive ? "text-blue-300" : "text-slate-400"}`
                   }
                 >
-                  <span>{item.icon}</span>
+                  <span className="font-semibold">{item.icon}</span>
                   <span>{item.label}</span>
                 </NavLink>
               ))}
