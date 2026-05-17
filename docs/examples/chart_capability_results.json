@@ -1,0 +1,56 @@
+{
+  "mode": "mock",
+  "passed": true,
+  "results": [
+    {
+      "chart_name": "Revenue by campaign",
+      "valid": true,
+      "issues": [],
+      "chart_type": "bar",
+      "labels_count": 8,
+      "datasets_count": 1,
+      "sample_spec_path": "docs\\examples\\chart_specs\\revenue_by_campaign.json",
+      "status": "pass"
+    },
+    {
+      "chart_name": "Product sales ranking",
+      "valid": true,
+      "issues": [],
+      "chart_type": "bar",
+      "labels_count": 8,
+      "datasets_count": 1,
+      "sample_spec_path": "docs\\examples\\chart_specs\\product_sales_ranking.json",
+      "status": "pass"
+    },
+    {
+      "chart_name": "Campaign ROAS",
+      "valid": true,
+      "issues": [],
+      "chart_type": "bar",
+      "labels_count": 14,
+      "datasets_count": 1,
+      "sample_spec_path": "docs\\examples\\chart_specs\\campaign_roas.json",
+      "status": "pass"
+    },
+    {
+      "chart_name": "Sales trend",
+      "valid": true,
+      "issues": [],
+      "chart_type": "line",
+      "labels_count": 1,
+      "datasets_count": 1,
+      "sample_spec_path": "docs\\examples\\chart_specs\\sales_trend.json",
+      "status": "pass"
+    },
+    {
+      "chart_name": "Channel performance",
+      "valid": true,
+      "issues": [],
+      "chart_type": "doughnut",
+      "labels_count": 6,
+      "datasets_count": 1,
+      "sample_spec_path": "docs\\examples\\chart_specs\\channel_performance.json",
+      "status": "pass"
+    }
+  ]
+}

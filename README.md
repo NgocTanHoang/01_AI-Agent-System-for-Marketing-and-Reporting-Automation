@@ -54,7 +54,7 @@ Additional UI captures are available under `docs/screenshots/`.
 
 ## Architecture
 
-A full architecture document is available at [docs/architecture.md](docs/architecture.md).
+A full architecture document is available at [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 High-level structure:
 
@@ -326,6 +326,7 @@ python -m compileall app.py main.py src tests
 pytest -q
 python scripts/preflight.py
 python scripts/smoke_local.py --mode mock
+python scripts/test_agent_capabilities.py --mode mock
 ```
 
 ### Frontend

@@ -1,0 +1,33 @@
+{
+  "chart_type": "doughnut",
+  "title": "Channel Performance",
+  "labels": [
+    "KOL Partnership",
+    "Google Search",
+    "YouTube",
+    "TikTok",
+    "Facebook",
+    "Instagram"
+  ],
+  "datasets": [
+    {
+      "label": "ROI by Channel",
+      "data": [
+        911.47,
+        543.0,
+        609.8,
+        482.21,
+        2116.48,
+        578.37
+      ],
+      "backgroundColor": [
+        "#4f46e5",
+        "#8b5cf6",
+        "#38bdf8",
+        "#22c55e",
+        "#f59e0b",
+        "#ef4444"
+      ]
+    }
+  ]
+}

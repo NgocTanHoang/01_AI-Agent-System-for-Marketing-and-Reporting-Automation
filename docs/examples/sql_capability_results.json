@@ -1,0 +1,153 @@
+{
+  "mode": "mock",
+  "passed": true,
+  "results": [
+    {
+      "question": "Which product generated the highest revenue?",
+      "generated_sql": "SELECT\nmodel_name AS product_name,\nROUND(SUM(units_sold * unit_price), 2) AS total_revenue\nFROM sales\nGROUP BY model_name\nORDER BY total_revenue DESC\nLIMIT 1",
+      "safe": true,
+      "safety_issues": [],
+      "executed": true,
+      "rows_returned": 1,
+      "expected_columns": [
+        "product_name",
+        "total_revenue"
+      ],
+      "returned_columns": [
+        "product_name",
+        "total_revenue"
+      ],
+      "columns_ok": true,
+      "result_sample": [
+        {
+          "product_name": "Find X9 Pro",
+          "total_revenue": 19118000000.0
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "question": "Which campaign has the best ROAS?",
+      "generated_sql": "WITH campaign_revenue AS (\nSELECT\nmc.campaign_name,\nmc.channel,\nmc.budget,\nSUM(s.units_sold * s.unit_price) AS revenue\nFROM marketing_campaigns mc\nJOIN sales s ON s.campaign_id = mc.id\nGROUP BY mc.id, mc.campaign_name, mc.channel, mc.budget\n)\nSELECT\ncampaign_name,\nchannel,\nROUND(revenue, 2) AS revenue,\nROUND(budget, 2) AS cost,\nROUND(revenue / NULLIF(budget, 0), 2) AS roas\nFROM campaign_revenue\nORDER BY roas DESC\nLIMIT 1",
+      "safe": true,
+      "safety_issues": [],
+      "executed": true,
+      "rows_returned": 1,
+      "expected_columns": [
+        "campaign_name",
+        "roas"
+      ],
+      "returned_columns": [
+        "campaign_name",
+        "channel",
+        "revenue",
+        "cost",
+        "roas"
+      ],
+      "columns_ok": true,
+      "result_sample": [
+        {
+          "campaign_name": "Campaign 14",
+          "channel": "Facebook",
+          "revenue": 10709000000.0,
+          "cost": 50000000.0,
+          "roas": 214.18
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "question": "Show revenue by campaign.",
+      "generated_sql": "SELECT\nCOALESCE(mc.campaign_name, 'Organic / Unattributed') AS campaign_name,\nROUND(SUM(s.units_sold * s.unit_price), 2) AS revenue\nFROM sales s\nLEFT JOIN marketing_campaigns mc ON mc.id = s.campaign_id\nGROUP BY COALESCE(mc.campaign_name, 'Organic / Unattributed')\nORDER BY revenue DESC",
+      "safe": true,
+      "safety_issues": [],
+      "executed": true,
+      "rows_returned": 15,
+      "expected_columns": [
+        "campaign_name",
+        "revenue"
+      ],
+      "returned_columns": [
+        "campaign_name",
+        "revenue"
+      ],
+      "columns_ok": true,
+      "result_sample": [
+        {
+          "campaign_name": "Campaign 11",
+          "revenue": 17268000000.0
+        },
+        {
+          "campaign_name": "Campaign 10",
+          "revenue": 14597000000.0
+        },
+        {
+          "campaign_name": "Campaign 7",
+          "revenue": 12537000000.0
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "question": "Find the worst-performing product by units sold.",
+      "generated_sql": "SELECT\nmodel_name AS product_name,\nSUM(units_sold) AS total_units_sold\nFROM sales\nGROUP BY model_name\nORDER BY total_units_sold ASC\nLIMIT 1",
+      "safe": true,
+      "safety_issues": [],
+      "executed": true,
+      "rows_returned": 1,
+      "expected_columns": [
+        "product_name",
+        "total_units_sold"
+      ],
+      "returned_columns": [
+        "product_name",
+        "total_units_sold"
+      ],
+      "columns_ok": true,
+      "result_sample": [
+        {
+          "product_name": "Mi 16 Pro",
+          "total_units_sold": 178
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "question": "Compare revenue and cost by channel.",
+      "generated_sql": "WITH revenue_by_channel AS (\nSELECT\nCOALESCE(mc.channel, 'Unknown') AS channel,\nSUM(s.units_sold * s.unit_price) AS revenue\nFROM sales s\nLEFT JOIN marketing_campaigns mc ON mc.id = s.campaign_id\nGROUP BY COALESCE(mc.channel, 'Unknown')\n),\ncost_by_channel AS (\nSELECT\nchannel,\nSUM(budget) AS cost\nFROM marketing_campaigns\nGROUP BY channel\n)\nSELECT\nr.channel,\nROUND(r.revenue, 2) AS revenue,\nROUND(COALESCE(c.cost, 0), 2) AS cost\nFROM revenue_by_channel r\nLEFT JOIN cost_by_channel c ON c.channel = r.channel\nORDER BY revenue DESC",
+      "safe": true,
+      "safety_issues": [],
+      "executed": true,
+      "rows_returned": 7,
+      "expected_columns": [
+        "channel",
+        "revenue",
+        "cost"
+      ],
+      "returned_columns": [
+        "channel",
+        "revenue",
+        "cost"
+      ],
+      "columns_ok": true,
+      "result_sample": [
+        {
+          "channel": "Google Search",
+          "revenue": 22781000000.0,
+          "cost": 186000000.0
+        },
+        {
+          "channel": "KOL Partnership",
+          "revenue": 22727000000.0,
+          "cost": 392000000.0
+        },
+        {
+          "channel": "YouTube",
+          "revenue": 21766000000.0,
+          "cost": 465000000.0
+        }
+      ],
+      "status": "pass"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "chart_type": "line",
+  "title": "Sales Trend",
+  "labels": [
+    "2026-03"
+  ],
+  "datasets": [
+    {
+      "label": "Revenue",
+      "data": [
+        197540000000.0
+      ],
+      "borderColor": "#60a5fa",
+      "backgroundColor": "rgba(96,165,250,0.15)"
+    }
+  ]
+}

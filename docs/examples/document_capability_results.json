@@ -1,0 +1,45 @@
+{
+  "passed": true,
+  "results": [
+    {
+      "question": "What is this project?",
+      "status": "pass",
+      "answer": "Obsidian Intelligence is a production-style AI marketing intelligence MVP that combines deterministic KPI computation, multi-agent analysis, market-signal research, and executive report generation.",
+      "file_path": "README.md",
+      "section": "Overview",
+      "evidence": "Obsidian Intelligence is a production-style AI marketing intelligence MVP that combines deterministic KPI computation, multi-agent analysis, market-signal research, and executive report generation."
+    },
+    {
+      "question": "Which API endpoint starts a pipeline run?",
+      "status": "pass",
+      "answer": "The pipeline run starts through `POST /api/run-pipeline`. The legacy alias `POST /run` is also available.",
+      "file_path": "docs/API.md",
+      "section": "Pipeline Endpoints",
+      "evidence": "### POST /api/run-pipeline"
+    },
+    {
+      "question": "What does the dashboard-data endpoint return?",
+      "status": "pass",
+      "answer": "`GET /api/dashboard-data` returns KPI cards, charts, agent status, insights, recommendations, and last-run metadata.",
+      "file_path": "docs/API.md",
+      "section": "Dashboard Endpoints",
+      "evidence": "### GET /api/dashboard-data"
+    },
+    {
+      "question": "What recommendations are shown in the sample report?",
+      "status": "pass",
+      "answer": "The sample report recommends Obsidian AI Upgrade Sprint, Obsidian Recovery Playbook, and Obsidian Retention Flywheel.",
+      "file_path": "docs/examples/obsidian_intelligence_report_sample.md",
+      "section": "Recommended Campaigns",
+      "evidence": "### Obsidian AI Upgrade Sprint"
+    },
+    {
+      "question": "How do I run the project in mock mode?",
+      "status": "pass",
+      "answer": "Use mock mode by setting `ENABLE_MOCK_LLM=true`, `DDGS_ENABLED=false`, then run setup, dev, smoke, or `python scripts/test_agent_capabilities.py --mode mock`.",
+      "file_path": "docs/DEPLOYMENT_GUIDE.md",
+      "section": "Mock Mode",
+      "evidence": "python scripts/test_agent_capabilities.py --mode mock"
+    }
+  ]
+}

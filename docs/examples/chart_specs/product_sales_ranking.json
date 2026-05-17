@@ -1,0 +1,30 @@
+{
+  "chart_type": "bar",
+  "title": "Product Sales Ranking",
+  "labels": [
+    "Find X9 Pro",
+    "Pixel 10 Pro",
+    "Galaxy S26 Ultra",
+    "Pixel 10",
+    "Redmi Note 14",
+    "iPhone 16",
+    "Galaxy A56",
+    "iPhone 17"
+  ],
+  "datasets": [
+    {
+      "label": "Units Sold",
+      "data": [
+        761,
+        737,
+        493,
+        489,
+        444,
+        416,
+        402,
+        370
+      ],
+      "backgroundColor": "#8b5cf6"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "chart_type": "bar",
+  "title": "Campaign ROAS",
+  "labels": [
+    "Campaign 1",
+    "Campaign 2",
+    "Campaign 3",
+    "Campaign 4",
+    "Campaign 5",
+    "Campaign 6",
+    "Campaign 7",
+    "Campaign 8",
+    "Campaign 9",
+    "Campaign 10",
+    "Campaign 11",
+    "Campaign 12",
+    "Campaign 13",
+    "Campaign 14"
+  ],
+  "datasets": [
+    {
+      "label": "ROAS proxy via ROI",
+      "data": [
+        260.14,
+        253.68,
+        433.86,
+        192.61,
+        358.06,
+        124.13,
+        124.15,
+        836.16,
+        397.65,
+        439.16,
+        109.14,
+        139.21,
+        293.06,
+        1280.32
+      ],
+      "backgroundColor": "#3b82f6"
+    }
+  ]
+}

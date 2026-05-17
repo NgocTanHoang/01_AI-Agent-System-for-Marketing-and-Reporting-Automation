@@ -1,0 +1,30 @@
+{
+  "chart_type": "bar",
+  "title": "Revenue by Campaign",
+  "labels": [
+    "Campaign 11",
+    "Campaign 10",
+    "Campaign 7",
+    "Campaign 14",
+    "Campaign 4",
+    "Campaign 2",
+    "Campaign 1",
+    "Organic / Unattributed"
+  ],
+  "datasets": [
+    {
+      "label": "Revenue",
+      "data": [
+        17268000000.0,
+        14597000000.0,
+        12537000000.0,
+        10709000000.0,
+        10556000000.0,
+        8768000000.0,
+        8751000000.0,
+        7719000000.0
+      ],
+      "backgroundColor": "#5b7cfa"
+    }
+  ]
+}

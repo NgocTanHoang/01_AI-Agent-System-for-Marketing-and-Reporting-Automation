@@ -1,0 +1,51 @@
+{
+  "mode": "mock",
+  "passed": true,
+  "results": [
+    {
+      "task": "Identify best campaign.",
+      "output": "Best campaign: Campaign 14 on Facebook with ROI 1280.32 and success score 92.5. This supports scaling because total revenue is 129,729,000,000 VND and ROAS is 73.63x. Recommendation: shift incremental budget toward Facebook. Rationale: it already converts efficiently at the strongest campaign-level ROI.",
+      "mentions_real_name": true,
+      "mentions_two_kpis": true,
+      "includes_recommendation_and_rationale": true,
+      "invents_unsupported_metrics": false,
+      "status": "pass"
+    },
+    {
+      "task": "Identify worst campaign.",
+      "output": "Worst campaign: Campaign 11 on Google Search with ROI 109.14 and success score 10.8. Despite portfolio profit of 127,967,000,000 VND, this campaign dilutes blended ROAS of 73.63x. Recommendation: constrain spend and run a remediation test. Rationale: weak campaign efficiency should be corrected before expanding total budget.",
+      "mentions_real_name": true,
+      "mentions_two_kpis": true,
+      "includes_recommendation_and_rationale": true,
+      "invents_unsupported_metrics": false,
+      "status": "pass"
+    },
+    {
+      "task": "Identify product to scale.",
+      "output": "Product to scale: Find X9 Pro with 761 units sold while portfolio revenue is 129,729,000,000 VND. ROAS currently sits at 73.63x, so concentration on the strongest SKU should compound efficient growth. Recommendation: make Find X9 Pro the hero SKU in paid and CRM. Rationale: it is the highest-volume product in a profitable portfolio.",
+      "mentions_real_name": true,
+      "mentions_two_kpis": true,
+      "includes_recommendation_and_rationale": true,
+      "invents_unsupported_metrics": false,
+      "status": "pass"
+    },
+    {
+      "task": "Identify product to recover.",
+      "output": "Product to recover: Mi 16 Pro with only 178 units sold, versus portfolio profit of 127,967,000,000 VND and ROI of 72.63x. The gap versus the top SKU indicates weak demand capture rather than a portfolio-wide issue. Recommendation: run pricing, bundling, and landing-page tests for Mi 16 Pro. Rationale: targeted remediation is lower risk than broad spend expansion.",
+      "mentions_real_name": true,
+      "mentions_two_kpis": true,
+      "includes_recommendation_and_rationale": true,
+      "invents_unsupported_metrics": false,
+      "status": "pass"
+    },
+    {
+      "task": "Explain revenue/profit/ROAS trade-off.",
+      "output": "Revenue is 129,729,000,000 VND, profit is 127,967,000,000 VND, and ROAS is 73.63x. High revenue alone is not enough because profit and ROAS determine whether extra spend is efficient for Campaign 14 and Find X9 Pro. A campaign can add volume while still harming blended efficiency if its incremental return trails current ROI of 72.63x. Recommendation: prioritize budget moves behind Campaign 14 and Find X9 Pro only when profit and ROAS stay intact. Rationale: efficient growth compounds faster than unprofitable volume.",
+      "mentions_real_name": true,
+      "mentions_two_kpis": true,
+      "includes_recommendation_and_rationale": true,
+      "invents_unsupported_metrics": false,
+      "status": "pass"
+    }
+  ]
+}
