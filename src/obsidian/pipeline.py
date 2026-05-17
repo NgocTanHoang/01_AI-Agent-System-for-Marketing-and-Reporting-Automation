@@ -41,8 +41,57 @@ class ObsidianPipelineService:
         self.state_file = PROCESSED_DATA_DIR / "obsidian_pipeline_state.json"
         self._restore_state()
 
+    def _path_in_processed_dir(self, path_value: str | None) -> bool:
+        if not path_value:
+            return False
+        try:
+            return Path(path_value).resolve().is_relative_to(self.repository.processed_dir.resolve())
+        except Exception:
+            return False
+
+    def _load_dashboard_payload(self, run_id: str) -> dict[str, Any] | None:
+        dashboard_path = self.repository.runs_dir / f"{run_id}_dashboard.json"
+        if not dashboard_path.exists():
+            return None
+        with suppress(OSError, json.JSONDecodeError):
+            return json.loads(dashboard_path.read_text(encoding="utf-8"))
+        return None
+
+    def _restore_latest_persisted_run(self) -> bool:
+        latest_runs = self.repository.list_runs(limit=1)
+        if not latest_runs:
+            return False
+        latest = latest_runs[0]
+        dashboard_payload = self._load_dashboard_payload(latest["run_id"])
+        if not dashboard_payload:
+            return False
+
+        last_run = dashboard_payload.get("last_run", {})
+        started_at = last_run.get("started_at")
+        completed_at = last_run.get("completed_at")
+        self.state = PipelineState(
+            run_id=latest["run_id"],
+            status=str(latest.get("status", "COMPLETED")).upper(),
+            started_at=datetime.fromisoformat(started_at) if started_at else None,
+            completed_at=datetime.fromisoformat(completed_at) if completed_at else None,
+            report_path=latest.get("report_path"),
+            dashboard_path=str(self.repository.runs_dir / f"{latest['run_id']}_dashboard.json"),
+            error=None,
+            agent_status=[AgentStatus.model_validate(item) for item in dashboard_payload.get("agent_status", [])],
+        )
+        self._save_state()
+        return True
+
+    def _ensure_persisted_state(self) -> None:
+        if self.state.status == "RUNNING":
+            return
+        if self.state.run_id and self._path_in_processed_dir(self.state.dashboard_path) and Path(self.state.dashboard_path).exists():
+            return
+        self._restore_latest_persisted_run()
+
     def _restore_state(self) -> None:
         if not self.state_file.exists():
+            self._restore_latest_persisted_run()
             return
         try:
             restored = PipelineState.model_validate_json(self.state_file.read_text(encoding="utf-8"))
@@ -55,13 +104,15 @@ class ObsidianPipelineService:
                         agent.status = "failed"
                         agent.error = restored.error
             self.state = restored
-            if restored.run_id:
+            self._ensure_persisted_state()
+            if self.state.run_id:
                 self.agent_logs = [
                     AgentLogEntry.model_validate(item)
-                    for item in self.get_agent_logs(run_id=restored.run_id)
+                    for item in self.get_agent_logs(run_id=self.state.run_id)
                 ]
         except Exception as exc:
             logger.warning("Failed to restore pipeline state from %s: %s", self.state_file, exc)
+            self._restore_latest_persisted_run()
 
     def _save_state(self) -> None:
         self.state_file.write_text(
@@ -92,6 +143,7 @@ class ObsidianPipelineService:
         self._save_state()
 
     def get_status(self) -> PipelineState:
+        self._ensure_persisted_state()
         return self.state
 
     def get_agent_logs(self, run_id: str | None = None) -> list[dict[str, Any]]:
@@ -464,19 +516,29 @@ class ObsidianPipelineService:
             raise
 
     def get_dashboard_data(self, run_id: str | None = None) -> dict[str, Any]:
+        self._ensure_persisted_state()
         target_run = run_id or self.state.run_id
         if not target_run:
-            return DashboardData(
-                kpi_cards=[],
-                charts={},
-                agent_status=[],
-                insights=[],
-                recommendations=[],
-                last_run={},
-            ).model_dump(mode="json")
+            latest_runs = self.repository.list_runs(limit=1)
+            if latest_runs:
+                target_run = latest_runs[0]["run_id"]
+            else:
+                return DashboardData(
+                    kpi_cards=[],
+                    charts={},
+                    agent_status=[],
+                    insights=[],
+                    recommendations=[],
+                    last_run={},
+                ).model_dump(mode="json")
 
         dashboard_path = self.repository.runs_dir / f"{target_run}_dashboard.json"
         if not dashboard_path.exists():
+            latest_runs = self.repository.list_runs(limit=1)
+            if latest_runs and latest_runs[0]["run_id"] != target_run:
+                fallback_payload = self._load_dashboard_payload(latest_runs[0]["run_id"])
+                if fallback_payload:
+                    return fallback_payload
             return DashboardData(
                 kpi_cards=[],
                 charts={},

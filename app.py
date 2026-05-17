@@ -27,7 +27,7 @@ def _ensure_database_ready() -> None:
 
 _ensure_database_ready()
 
-app = FastAPI(title="Obsidian Intelligence System - AI Marketing Agent Dashboard V2.0")
+app = FastAPI(title="Obsidian Intelligence System")
 
 cors_origins = [origin.strip() for origin in os.getenv("CORS_ALLOW_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000").split(",") if origin.strip()]
 app.add_middleware(

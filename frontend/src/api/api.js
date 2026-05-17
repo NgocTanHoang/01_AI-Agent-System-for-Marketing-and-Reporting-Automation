@@ -22,6 +22,7 @@ export const api = {
   pipelineStatus: () => fetchJson("/api/pipeline-status"),
   agentLogs: (runId = "") => fetchJson(`/api/agent-logs${runId ? `?run_id=${encodeURIComponent(runId)}` : ""}`),
   dashboardData: (runId = "") => fetchJson(`/api/dashboard-data${runId ? `?run_id=${encodeURIComponent(runId)}` : ""}`),
+  runHistory: (limit = 10) => fetchJson(`/api/run-history?limit=${encodeURIComponent(limit)}`),
   reports: () => fetchJson("/api/reports"),
   report: (id) => fetchJson(`/api/report/${encodeURIComponent(id)}`),
 }

@@ -1,6 +1,6 @@
 """
-Khởi tạo database marketing_intelligence.db với dữ liệu synthetic cho demo/portfolio.
-Chỉ chạy trực tiếp: python src/init_db.py
+Initialize the demo SQLite database with synthetic marketing intelligence data.
+Run directly with: python src/init_db.py
 """
 import sqlite3
 import os

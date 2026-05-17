@@ -1,0 +1,481 @@
+{
+  "kpi_cards": [
+    {
+      "key": "revenue",
+      "label": "Revenue",
+      "value": 129729000000.0,
+      "display_value": "129,729,000,000 VND",
+      "unit": "VND",
+      "status": "ok",
+      "description": "Total revenue from sales rows."
+    },
+    {
+      "key": "units_sold",
+      "label": "Units Sold",
+      "value": 5458,
+      "display_value": "5,458",
+      "unit": null,
+      "status": "ok",
+      "description": "Total units sold across the dataset."
+    },
+    {
+      "key": "profit",
+      "label": "Profit",
+      "value": 127967000000.0,
+      "display_value": "127,967,000,000 VND",
+      "unit": "VND",
+      "status": "ok",
+      "description": "Revenue minus total marketing spend."
+    },
+    {
+      "key": "conversion_rate",
+      "label": "Conversion Rate",
+      "value": 0.010247595828185206,
+      "display_value": "1.02%",
+      "unit": null,
+      "status": "ok",
+      "description": "Campaign conversions divided by reach."
+    },
+    {
+      "key": "roas",
+      "label": "ROAS",
+      "value": 73.62599318955732,
+      "display_value": "73.63x",
+      "unit": null,
+      "status": "ok",
+      "description": "Revenue divided by total campaign spend."
+    },
+    {
+      "key": "roi",
+      "label": "ROI",
+      "value": 72.62599318955732,
+      "display_value": "72.63x",
+      "unit": null,
+      "status": "ok",
+      "description": "Profit divided by total campaign spend."
+    },
+    {
+      "key": "ctr",
+      "label": "CTR",
+      "value": null,
+      "display_value": "Missing",
+      "unit": null,
+      "status": "missing",
+      "description": "CTR requires click/impression data, which is not present in the current schema."
+    },
+    {
+      "key": "cpc",
+      "label": "CPC",
+      "value": null,
+      "display_value": "Missing",
+      "unit": null,
+      "status": "missing",
+      "description": "CPC requires click data, which is not present in the current schema."
+    }
+  ],
+  "charts": {
+    "revenue_by_campaign": {
+      "chart_type": "bar",
+      "title": "Revenue by Campaign",
+      "labels": [
+        "Campaign 11",
+        "Campaign 10",
+        "Campaign 7",
+        "Campaign 14",
+        "Campaign 4",
+        "Campaign 2",
+        "Campaign 1",
+        "Organic / Unattributed"
+      ],
+      "datasets": [
+        {
+          "label": "Revenue",
+          "data": [
+            17268000000.0,
+            14597000000.0,
+            12537000000.0,
+            10709000000.0,
+            10556000000.0,
+            8768000000.0,
+            8751000000.0,
+            7719000000.0
+          ],
+          "backgroundColor": "#5b7cfa"
+        }
+      ],
+      "meta": {}
+    },
+    "product_sales_ranking": {
+      "chart_type": "bar",
+      "title": "Product Sales Ranking",
+      "labels": [
+        "Find X9 Pro",
+        "Pixel 10 Pro",
+        "Galaxy S26 Ultra",
+        "Pixel 10",
+        "Redmi Note 14",
+        "iPhone 16",
+        "Galaxy A56",
+        "iPhone 17"
+      ],
+      "datasets": [
+        {
+          "label": "Units Sold",
+          "data": [
+            761,
+            737,
+            493,
+            489,
+            444,
+            416,
+            402,
+            370
+          ],
+          "backgroundColor": "#8b5cf6"
+        }
+      ],
+      "meta": {}
+    },
+    "campaign_roi": {
+      "chart_type": "bar",
+      "title": "Campaign Success Score",
+      "labels": [
+        "Campaign 1",
+        "Campaign 2",
+        "Campaign 3",
+        "Campaign 4",
+        "Campaign 5",
+        "Campaign 6",
+        "Campaign 7",
+        "Campaign 8",
+        "Campaign 9",
+        "Campaign 10",
+        "Campaign 11",
+        "Campaign 12",
+        "Campaign 13",
+        "Campaign 14"
+      ],
+      "datasets": [
+        {
+          "label": "Success Score",
+          "data": [
+            26.8,
+            30.5,
+            43.8,
+            20.2,
+            34.4,
+            16.6,
+            13.6,
+            73.9,
+            49.3,
+            55.7,
+            10.8,
+            33.1,
+            32.6,
+            92.5
+          ],
+          "backgroundColor": "#3b82f6"
+        }
+      ],
+      "meta": {}
+    },
+    "sales_trend": {
+      "chart_type": "line",
+      "title": "Sales Trend",
+      "labels": [
+        "2026-03"
+      ],
+      "datasets": [
+        {
+          "label": "Revenue",
+          "data": [
+            197540000000.0
+          ],
+          "borderColor": "#60a5fa",
+          "backgroundColor": "rgba(96,165,250,0.15)"
+        }
+      ],
+      "meta": {}
+    },
+    "conversion_funnel": {
+      "chart_type": "funnel",
+      "title": "Conversion Funnel",
+      "labels": [
+        "Reach",
+        "Conversions",
+        "Units Sold"
+      ],
+      "datasets": [
+        {
+          "label": "Pipeline Funnel",
+          "data": [
+            5000,
+            282069,
+            5458
+          ],
+          "backgroundColor": [
+            "#4f46e5",
+            "#6366f1",
+            "#8b5cf6"
+          ]
+        }
+      ],
+      "meta": {}
+    },
+    "product_matrix": {
+      "chart_type": "scatter",
+      "title": "Product Matrix",
+      "labels": [
+        "Find X9 Pro",
+        "Pixel 10 Pro",
+        "Galaxy S26 Ultra",
+        "Pixel 10",
+        "Redmi Note 14",
+        "iPhone 16",
+        "Galaxy A56",
+        "iPhone 17"
+      ],
+      "datasets": [
+        {
+          "label": "Products",
+          "data": [
+            {
+              "x": 761,
+              "y": 19118000000.0,
+              "label": "Find X9 Pro"
+            },
+            {
+              "x": 737,
+              "y": 15319000000.0,
+              "label": "Pixel 10 Pro"
+            },
+            {
+              "x": 493,
+              "y": 14367000000.0,
+              "label": "Galaxy S26 Ultra"
+            },
+            {
+              "x": 489,
+              "y": 12074000000.0,
+              "label": "Pixel 10"
+            },
+            {
+              "x": 444,
+              "y": 10167000000.0,
+              "label": "Redmi Note 14"
+            },
+            {
+              "x": 416,
+              "y": 11206000000.0,
+              "label": "iPhone 16"
+            },
+            {
+              "x": 402,
+              "y": 9103000000.0,
+              "label": "Galaxy A56"
+            },
+            {
+              "x": 370,
+              "y": 9116000000.0,
+              "label": "iPhone 17"
+            }
+          ],
+          "backgroundColor": "#38bdf8"
+        }
+      ],
+      "meta": {}
+    },
+    "channel_performance": {
+      "chart_type": "radar",
+      "title": "Channel Performance",
+      "labels": [
+        "KOL Partnership",
+        "KOL Partnership",
+        "Google Search",
+        "YouTube",
+        "TikTok",
+        "YouTube",
+        "TikTok",
+        "Facebook",
+        "KOL Partnership",
+        "Instagram",
+        "Google Search",
+        "Instagram",
+        "YouTube",
+        "Facebook"
+      ],
+      "datasets": [
+        {
+          "label": "ROI",
+          "data": [
+            260.14,
+            253.68,
+            433.86,
+            192.61,
+            358.06,
+            124.13,
+            124.15,
+            836.16,
+            397.65,
+            439.16,
+            109.14,
+            139.21,
+            293.06,
+            1280.32
+          ],
+          "borderColor": "#818cf8"
+        },
+        {
+          "label": "Conversions",
+          "data": [
+            14698,
+            20929,
+            21693,
+            12616,
+            19514,
+            11358,
+            5773,
+            42644,
+            22666,
+            37987,
+            4693,
+            13364,
+            22126,
+            32008
+          ],
+          "borderColor": "#c084fc"
+        }
+      ],
+      "meta": {}
+    }
+  },
+  "agent_status": [
+    {
+      "name": "Data Analyst Agent",
+      "status": "completed",
+      "summary": "* Revenue: 129729000000.0 VND\n* Units sold: 5458\n* Profit: 127967000000.0 VND",
+      "provider": "nvidia",
+      "model": "nvidia_nim/meta/llama-3.3-70b-instruct",
+      "latency_ms": 19929,
+      "error": null,
+      "updated_at": "2026-05-17T11:25:10.863158"
+    },
+    {
+      "name": "Market Research Agent",
+      "status": "completed",
+      "summary": "* AI is core to 2026 Android devices (TechRepublic).\n* High-end smartphone market is booming (Vietnam.vn).\n* 2026 market volume may increase slightly by 3% (Vietnam.vn).",
+      "provider": "nvidia",
+      "model": "nvidia_nim/meta/llama-3.3-70b-instruct",
+      "latency_ms": 1155,
+      "error": null,
+      "updated_at": "2026-05-17T11:25:12.020687"
+    },
+    {
+      "name": "Campaign Performance Agent",
+      "status": "completed",
+      "summary": "* The best campaign, 'Campaign 14', had a budget of 50000000.0 and achieved a high ROI of 1280.32, indicating effective cost discipline and strong performance.\n* The worst campaign",
+      "provider": "nvidia",
+      "model": "nvidia_nim/meta/llama-3.3-70b-instruct",
+      "latency_ms": 27483,
+      "error": null,
+      "updated_at": "2026-05-17T11:25:39.506312"
+    },
+    {
+      "name": "Product Strategy Agent",
+      "status": "completed",
+      "summary": "* Scale Find X9 Pro as the hero SKU, with 761 units sold and 19118000000.0 revenue, to maximize revenue growth.\n* Remediate Mi 16 Pro, the worst-selling product with 178 units sold",
+      "provider": "nvidia",
+      "model": "nvidia_nim/meta/llama-3.3-70b-instruct",
+      "latency_ms": 15929,
+      "error": null,
+      "updated_at": "2026-05-17T11:25:55.437687"
+    },
+    {
+      "name": "Insight Synthesizer Agent",
+      "status": "completed",
+      "summary": "* Scale Find X9 Pro to maximize 19118000000.0 VND revenue.\n* Remediate Mi 16 Pro with channel-specific pricing.\n* Optimize campaigns for top-selling products like Pixel 10 Pro.",
+      "provider": "nvidia",
+      "model": "nvidia_nim/meta/llama-3.3-70b-instruct",
+      "latency_ms": 2520,
+      "error": null,
+      "updated_at": "2026-05-17T11:25:57.960404"
+    },
+    {
+      "name": "Report Writer Agent",
+      "status": "completed",
+      "summary": "Report generated.",
+      "provider": "deterministic",
+      "model": "report-exporter",
+      "latency_ms": 0,
+      "error": "LLM report writer disabled for deterministic production mode.",
+      "updated_at": "2026-05-17T11:25:57.961371"
+    }
+  ],
+  "insights": [
+    "* Revenue: 129729000000.0 VND\n* Units sold: 5458\n* Profit: 127967000000.0 VND",
+    "* AI is core to 2026 Android devices (TechRepublic).\n* High-end smartphone market is booming (Vietnam.vn).\n* 2026 market volume may increase slightly by 3% (Vietnam.vn).",
+    "* The best campaign, 'Campaign 14', had a budget of 50000000.0 and achieved a high ROI of 1280.32, indicating effective cost discipline and strong performance.\n* The worst campaign, 'Campaign 11', had a budget of 86000000.0 but only achieved an ROI of 109.14, suggesting room for improvement in cost management and optimization.\n* To improve overall campaign performance, it's essential to maintain cost discipline by allocating budgets effectively, as seen in 'Campaign 14', and adjusting strategies for underperforming campaigns like 'Campaign 11' to maximize ROI and achieve better results.",
+    "* Scale Find X9 Pro as the hero SKU, with 761 units sold and 19118000000.0 revenue, to maximize revenue growth.\n* Remediate Mi 16 Pro, the worst-selling product with 178 units sold and 4212000000.0 revenue, using channel-specific pricing or bundling strategies to improve sales.\n* Focus on optimizing campaigns for top-selling products like Pixel 10 Pro and Galaxy S26 Ultra, which have significant revenue contributions of 15319000000.0 and 14367000000.0 respectively, to further boost overall sales and revenue.",
+    "* Scale Find X9 Pro to maximize 19118000000.0 VND revenue.\n* Remediate Mi 16 Pro with channel-specific pricing.\n* Optimize campaigns for top-selling products like Pixel 10 Pro."
+  ],
+  "recommendations": [
+    {
+      "campaign_name": "Obsidian AI Upgrade Sprint",
+      "target_audience": "Performance-focused Millennials and upper-mass Gen Z buyers",
+      "product_focus": "Find X9 Pro",
+      "channel": "Facebook",
+      "budget_suggestion": "Reallocate 15-20% of spend toward Facebook",
+      "kpi_target": "ROAS > 80.99x and conversion rate > 1.08%",
+      "expected_impact": "Higher revenue concentration on the strongest SKU with a 8-12% lift in attributed revenue if channel efficiency holds.",
+      "rationale": "The best-selling SKU already has demand momentum, so campaign budget should amplify an asset with proven pull.",
+      "risk": "If inventory or creative fatigue is already high, the incremental spend may hit diminishing returns.",
+      "confidence_level": "Medium-High",
+      "action_items": [
+        "Refresh hero creative around AI productivity and camera proof points.",
+        "Shift spend in weekly increments instead of a one-time reallocation.",
+        "Review inventory coverage before scaling the winning channel."
+      ]
+    },
+    {
+      "campaign_name": "Obsidian Recovery Playbook",
+      "target_audience": "Price-sensitive mainstream buyers in underperforming segments",
+      "product_focus": "Mi 16 Pro",
+      "channel": "Meta + search retargeting",
+      "budget_suggestion": "Use a tightly controlled test budget with bundle or financing offers",
+      "kpi_target": "Lift units sold by at least 15% without letting CPA rise above the current blended average",
+      "expected_impact": "Clarifies whether the weakest SKU can recover through offer/message changes before broader budget is committed.",
+      "rationale": "The weakest SKU needs a focused test rather than broad spend, using pricing and landing-page refinement to confirm whether the issue is offer, message, or audience.",
+      "risk": "If the product-market fit is structurally weak, even a controlled test may not recover demand.",
+      "confidence_level": "Medium",
+      "action_items": [
+        "Launch a limited bundle or financing test for the weakest SKU.",
+        "Compare conversion by audience segment before expanding spend.",
+        "Kill the test quickly if CPA rises above the blended average."
+      ]
+    },
+    {
+      "campaign_name": "Obsidian Retention Flywheel",
+      "target_audience": "Existing high-intent visitors and near-upgrade buyers",
+      "product_focus": "Find X9 Pro",
+      "channel": "CRM + Paid Retargeting",
+      "budget_suggestion": "Reserve 8-12% of spend for retargeting and CRM-assisted conversion sequences",
+      "kpi_target": "Improve conversion rate to at least 1.11% while protecting blended ROAS above 69.94x",
+      "expected_impact": "Captures more value from existing demand before acquiring incremental top-of-funnel traffic.",
+      "rationale": "The current dataset already shows strong sales velocity on hero SKUs, so retention and remarketing can monetize warm demand more efficiently than cold acquisition.",
+      "risk": "If audience pools are too small or already saturated, incremental conversion lift may plateau quickly.",
+      "confidence_level": "Medium-High",
+      "action_items": [
+        "Build a 7-day retargeting audience around hero SKU product views.",
+        "Pair retargeting with urgency or trade-in messaging.",
+        "Measure assisted conversions separately from prospecting campaigns."
+      ]
+    }
+  ],
+  "last_run": {
+    "run_id": "685b09b7",
+    "status": "COMPLETED",
+    "started_at": "2026-05-17T11:24:48.516315",
+    "completed_at": "2026-05-17T11:25:57.995820",
+    "report_path": "D:\\cv\\project\\01_AI Agent System for Marketing and Reporting Automation\\data\\processed\\Obsidian_Intelligence_Report_685b09b7_20260517_112557.md"
+  }
+}
