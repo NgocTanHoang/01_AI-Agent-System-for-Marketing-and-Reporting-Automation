@@ -15,11 +15,13 @@ from src.memory import count_signals_for_run, log_run, write_signal
 from src.obsidian.agents import ObsidianAgents
 from src.obsidian.llm import LLMResponse, ModelRouterTool
 from src.obsidian.metrics import MetricsTool
+from src.obsidian.router_agent import MarketingRouterAgent
 from src.obsidian.reporting import ReportExportTool, format_currency
 from src.obsidian.repository import DatabaseTool
 from src.obsidian.schemas import AgentLogEntry, AgentStatus, DashboardData, KPIValue, PipelineState
 from src.obsidian.search import DDGSSearchTool
 from src.runtime_data import build_signal_fallback_entries
+from src.tools import EnterpriseDataTools
 
 
 logger = setup_logging("obsidian_pipeline")
@@ -31,6 +33,10 @@ class ObsidianPipelineService:
         self.repository = repository or DatabaseTool()
         self.metrics_tool = MetricsTool()
         self.router = ModelRouterTool()
+        self.router_agent = MarketingRouterAgent(
+            model_router=self.router,
+            data_tools=EnterpriseDataTools(db_path=str(self.repository.db_path)),
+        )
         self.search_tool = DDGSSearchTool()
         self.agents = ObsidianAgents(self.router)
         self.report_exporter = ReportExportTool()
@@ -78,6 +84,7 @@ class ObsidianPipelineService:
             dashboard_path=str(self.repository.runs_dir / f"{latest['run_id']}_dashboard.json"),
             error=None,
             agent_status=[AgentStatus.model_validate(item) for item in dashboard_payload.get("agent_status", [])],
+            route_trace=dashboard_payload.get("route_trace", {}),
         )
         self._save_state()
         return True
@@ -168,53 +175,53 @@ class ObsidianPipelineService:
         return [
             KPIValue(
                 key="revenue",
-                label="Revenue",
+                label="Doanh thu",
                 value=metrics["revenue"],
                 display_value=format_currency(metrics["revenue"]),
                 unit="VND",
-                description="Total revenue from sales rows.",
+                description="Tổng doanh thu từ dữ liệu bán hàng.",
             ),
             KPIValue(
                 key="units_sold",
-                label="Units Sold",
+                label="Số lượng bán",
                 value=metrics["units_sold"],
                 display_value=f"{metrics['units_sold']:,}",
-                description="Total units sold across the dataset.",
+                description="Tổng số sản phẩm đã bán trong tập dữ liệu.",
             ),
             KPIValue(
                 key="profit",
-                label="Profit",
+                label="Lợi nhuận",
                 value=metrics["profit"],
                 display_value=format_currency(metrics["profit"]),
                 unit="VND",
-                description="Revenue minus total marketing spend.",
+                description="Doanh thu trừ tổng chi tiêu marketing.",
             ),
             KPIValue(
                 key="conversion_rate",
-                label="Conversion Rate",
+                label="Tỷ lệ chuyển đổi",
                 value=metrics["conversion_rate"],
                 display_value=f"{(metrics['conversion_rate'] or 0):.2%}",
-                description="Campaign conversions divided by reach.",
+                description="Số chuyển đổi chia cho độ phủ chiến dịch.",
             ),
             KPIValue(
                 key="roas",
                 label="ROAS",
                 value=metrics["ROAS"],
                 display_value=f"{(metrics['ROAS'] or 0):.2f}x",
-                description="Revenue divided by total campaign spend.",
+                description="Doanh thu chia cho tổng chi phí chiến dịch.",
             ),
             KPIValue(
                 key="roi",
                 label="ROI",
                 value=metrics["ROI"],
                 display_value=f"{(metrics['ROI'] or 0):.2f}x",
-                description="Profit divided by total campaign spend.",
+                description="Lợi nhuận chia cho tổng chi phí chiến dịch.",
             ),
             KPIValue(
                 key="ctr",
                 label="CTR",
                 value=None,
-                display_value="Missing",
+                display_value="Thiếu dữ liệu",
                 status="missing",
                 description=missing["CTR"],
             ),
@@ -222,7 +229,7 @@ class ObsidianPipelineService:
                 key="cpc",
                 label="CPC",
                 value=None,
-                display_value="Missing",
+                display_value="Thiếu dữ liệu",
                 status="missing",
                 description=missing["CPC"],
             ),
@@ -241,46 +248,46 @@ class ObsidianPipelineService:
         charts = {
             "revenue_by_campaign": {
                 "chart_type": "bar",
-                "title": "Revenue by Campaign",
+                "title": "Doanh thu theo chiến dịch",
                 "labels": revenue_by_campaign_labels,
-                "datasets": [{"label": "Revenue", "data": revenue_by_campaign_values, "backgroundColor": "#5b7cfa"}],
+                "datasets": [{"label": "Doanh thu", "data": revenue_by_campaign_values, "backgroundColor": "#5b7cfa"}],
                 "meta": {},
             },
             "product_sales_ranking": {
                 "chart_type": "bar",
-                "title": "Product Sales Ranking",
+                "title": "Xếp hạng doanh số sản phẩm",
                 "labels": product_labels,
-                "datasets": [{"label": "Units Sold", "data": product_units, "backgroundColor": "#8b5cf6"}],
+                "datasets": [{"label": "Số lượng bán", "data": product_units, "backgroundColor": "#8b5cf6"}],
                 "meta": {},
             },
             "campaign_roi": {
                 "chart_type": "bar",
-                "title": "Campaign Success Score",
+                "title": "Điểm hiệu quả chiến dịch",
                 "labels": campaign_labels,
-                "datasets": [{"label": "Success Score", "data": campaign_scores, "backgroundColor": "#3b82f6"}],
+                "datasets": [{"label": "Điểm hiệu quả", "data": campaign_scores, "backgroundColor": "#3b82f6"}],
                 "meta": {},
             },
             "sales_trend": {
                 "chart_type": "line",
-                "title": "Sales Trend",
+                "title": "Xu hướng doanh thu",
                 "labels": sales_trend_labels,
-                "datasets": [{"label": "Revenue", "data": sales_trend_values, "borderColor": "#60a5fa", "backgroundColor": "rgba(96,165,250,0.15)"}],
+                "datasets": [{"label": "Doanh thu", "data": sales_trend_values, "borderColor": "#60a5fa", "backgroundColor": "rgba(96,165,250,0.15)"}],
                 "meta": {},
             },
             "conversion_funnel": {
                 "chart_type": "funnel",
-                "title": "Conversion Funnel",
-                "labels": ["Reach", "Conversions", "Units Sold"],
-                "datasets": [{"label": "Pipeline Funnel", "data": [metrics["transactions"] * 50, metrics["CPA/CAC"] and round(metrics["total_marketing_spend"] / metrics["CPA/CAC"]) or 0, metrics["units_sold"]], "backgroundColor": ["#4f46e5", "#6366f1", "#8b5cf6"]}],
+                "title": "Phễu chuyển đổi",
+                "labels": ["Độ phủ", "Chuyển đổi", "Số lượng bán"],
+                "datasets": [{"label": "Phễu xử lý", "data": [metrics["transactions"] * 50, metrics["CPA/CAC"] and round(metrics["total_marketing_spend"] / metrics["CPA/CAC"]) or 0, metrics["units_sold"]], "backgroundColor": ["#4f46e5", "#6366f1", "#8b5cf6"]}],
                 "meta": {},
             },
             "product_matrix": {
                 "chart_type": "scatter",
-                "title": "Product Matrix",
+                "title": "Ma trận sản phẩm",
                 "labels": product_labels,
                 "datasets": [
                     {
-                        "label": "Products",
+                        "label": "Sản phẩm",
                         "data": [{"x": metrics["product_units"][label], "y": round(metrics["product_revenue"][label], 2), "label": label} for label in product_labels],
                         "backgroundColor": "#38bdf8",
                     }
@@ -289,11 +296,11 @@ class ObsidianPipelineService:
             },
             "channel_performance": {
                 "chart_type": "radar",
-                "title": "Channel Performance",
+                "title": "Hiệu quả kênh",
                 "labels": [row["channel"] for row in metrics["campaign_success_score"]["top_campaigns"]],
                 "datasets": [
                     {"label": "ROI", "data": [row["roi"] for row in metrics["campaign_success_score"]["top_campaigns"]], "borderColor": "#818cf8"},
-                    {"label": "Conversions", "data": [row["conversions"] for row in metrics["campaign_success_score"]["top_campaigns"]], "borderColor": "#c084fc"},
+                    {"label": "Chuyển đổi", "data": [row["conversions"] for row in metrics["campaign_success_score"]["top_campaigns"]], "borderColor": "#c084fc"},
                 ],
                 "meta": {},
             },
@@ -312,6 +319,7 @@ class ObsidianPipelineService:
                 "completed_at": self.state.completed_at.isoformat() if self.state.completed_at else None,
                 "report_path": self.state.report_path,
             },
+            route_trace=self.state.route_trace,
         )
 
     def _ensure_signal_updates(self, report_content: str, run_id: str) -> int:
@@ -333,16 +341,16 @@ class ObsidianPipelineService:
                 success_count += 1
         return success_count
 
-    def run_pipeline_async(self) -> dict[str, str]:
+    def run_pipeline_async(self, user_query: str | None = None) -> dict[str, str]:
         with self.lock:
             if self.state.status == "RUNNING":
                 raise RuntimeError("Pipeline is already running.")
             run_id = uuid.uuid4().hex[:8]
-            thread = threading.Thread(target=self.run_pipeline_sync, args=(run_id,), daemon=True)
+            thread = threading.Thread(target=self.run_pipeline_sync, args=(run_id, user_query), daemon=True)
             thread.start()
             return {"run_id": run_id, "status": "queued"}
 
-    def run_pipeline_sync(self, run_id: str | None = None) -> dict[str, Any]:
+    def run_pipeline_sync(self, run_id: str | None = None, user_query: str | None = None) -> dict[str, Any]:
         with self.lock:
             run_id = run_id or uuid.uuid4().hex[:8]
             self.agent_logs = [entry for entry in self.agent_logs if entry.run_id != run_id]
@@ -351,6 +359,7 @@ class ObsidianPipelineService:
                 status="RUNNING",
                 started_at=datetime.utcnow(),
                 agent_status=[AgentStatus(name=name, status="pending") for name in self.agents.AGENT_SEQUENCE],
+                route_trace={},
             )
             self._save_state()
 
@@ -359,30 +368,43 @@ class ObsidianPipelineService:
             snapshot = self.repository.load_snapshot()
             metrics = self.metrics_tool.compute(snapshot)
             market_topic = self.settings["pipeline"]["market_topic"]
-            search_results = self.search_tool.search(f"{market_topic} technology trends and smartphone market")
+            active_query = user_query or market_topic
+            route_evidence = self.router_agent.gather_evidence(active_query)
+            routed_context = route_evidence.render_for_agents()
+            self.state.route_trace = {
+                "route": route_evidence.route,
+                "user_query": route_evidence.user_query,
+                "sql_query": route_evidence.sql_query,
+                "sql_evidence": route_evidence.sql_evidence,
+                "vector_evidence": route_evidence.vector_evidence,
+            }
+            self._save_state()
+            search_results = self.search_tool.search(f"{active_query} technology trends and smartphone market")
 
             outputs: dict[str, str] = {}
+            outputs["Router Agent"] = routed_context
+            self._log_agent(run_id, "Router Agent", "completed", routed_context)
 
             self._set_agent_status("Data Analyst Agent", "running")
-            data_result = self.agents.run_data_analyst(metrics)
+            data_result = self.agents.run_data_analyst(metrics, routed_context=routed_context)
             outputs["Data Analyst Agent"] = data_result.content
             self._set_agent_status("Data Analyst Agent", "completed", summary=data_result.content[:180], provider=data_result.provider, model=data_result.model, latency_ms=data_result.latency_ms, error=data_result.error)
             self._log_agent(run_id, "Data Analyst Agent", "completed", outputs["Data Analyst Agent"])
 
             self._set_agent_status("Market Research Agent", "running")
-            research_result = self.agents.run_market_research(market_topic, search_results)
+            research_result = self.agents.run_market_research(active_query, search_results, routed_context=routed_context)
             outputs["Market Research Agent"] = research_result.content
             self._set_agent_status("Market Research Agent", "completed", summary=research_result.content[:180], provider=research_result.provider, model=research_result.model, latency_ms=research_result.latency_ms, error=research_result.error)
             self._log_agent(run_id, "Market Research Agent", "completed", outputs["Market Research Agent"])
 
             self._set_agent_status("Campaign Performance Agent", "running")
-            campaign_result = self.agents.run_campaign_performance(metrics)
+            campaign_result = self.agents.run_campaign_performance(metrics, routed_context=routed_context)
             outputs["Campaign Performance Agent"] = campaign_result.content
             self._set_agent_status("Campaign Performance Agent", "completed", summary=campaign_result.content[:180], provider=campaign_result.provider, model=campaign_result.model, latency_ms=campaign_result.latency_ms, error=campaign_result.error)
             self._log_agent(run_id, "Campaign Performance Agent", "completed", outputs["Campaign Performance Agent"])
 
             self._set_agent_status("Product Strategy Agent", "running")
-            product_result = self.agents.run_product_strategy(metrics)
+            product_result = self.agents.run_product_strategy(metrics, routed_context=routed_context)
             outputs["Product Strategy Agent"] = product_result.content
             self._set_agent_status("Product Strategy Agent", "completed", summary=product_result.content[:180], provider=product_result.provider, model=product_result.model, latency_ms=product_result.latency_ms, error=product_result.error)
             self._log_agent(run_id, "Product Strategy Agent", "completed", outputs["Product Strategy Agent"])
@@ -394,6 +416,7 @@ class ObsidianPipelineService:
                 outputs["Market Research Agent"],
                 outputs["Campaign Performance Agent"],
                 outputs["Product Strategy Agent"],
+                routed_context=routed_context,
             )
             outputs["Insight Synthesizer Agent"] = insight_result.content
             self._set_agent_status("Insight Synthesizer Agent", "completed", summary=insight_result.content[:180], provider=insight_result.provider, model=insight_result.model, latency_ms=insight_result.latency_ms, error=insight_result.error)
@@ -405,7 +428,11 @@ class ObsidianPipelineService:
             if ENABLE_LLM_REPORT_WRITER:
                 report_result = self.router.complete(
                     agent_name="Report Writer Agent",
-                    system_prompt="You write structured executive reports from deterministic KPI data. Always preserve the given headings.",
+                    system_prompt=(
+                        "Bạn là một Chuyên gia phân tích dữ liệu Marketing cao cấp. "
+                        "Bạn chỉ được phép viết báo cáo hoàn toàn bằng tiếng Việt, dùng thuật ngữ marketing chuyên nghiệp, "
+                        "giữ nguyên cấu trúc tiêu đề đã cung cấp và tuyệt đối không bịa chỉ số khi dữ liệu không đủ."
+                    ),
                     user_prompt=(
                         f"Metrics: {metrics}\n"
                         f"Data Analyst: {outputs['Data Analyst Agent']}\n"
@@ -413,8 +440,9 @@ class ObsidianPipelineService:
                         f"Campaign Performance: {outputs['Campaign Performance Agent']}\n"
                         f"Product Strategy: {outputs['Product Strategy Agent']}\n"
                         f"Insight Synthesis: {outputs['Insight Synthesizer Agent']}\n"
+                        f"Ngữ cảnh evidence đã truy xuất: {routed_context}\n"
                         f"Recommendations: {[item.model_dump() for item in recommendations]}\n"
-                        "Write the Obsidian Intelligence Report with the provided 11 section headings."
+                        "Hãy viết Báo cáo Obsidian Marketing Intelligence với đúng 11 đề mục đã cung cấp, hoàn toàn bằng tiếng Việt."
                     ),
                     fallback_builder=lambda: self.report_exporter.build_report(run_id, metrics, outputs, search_results, recommendations),
                 )
@@ -422,12 +450,12 @@ class ObsidianPipelineService:
             else:
                 report_markdown = self.report_exporter.build_report(run_id, metrics, outputs, search_results, recommendations)
                 report_result = LLMResponse(
-                    content="Deterministic report generated.",
+                    content="Đã tạo báo cáo theo chế độ tất định.",
                     provider="deterministic",
                     model="report-exporter",
                     latency_ms=0,
                     used_mock=True,
-                    error="LLM report writer disabled for deterministic production mode.",
+                    error="Đã tắt chế độ viết báo cáo bằng LLM để ưu tiên đầu ra tất định.",
                 )
 
             if not self.report_exporter.report_meets_contract(report_markdown):
@@ -530,6 +558,7 @@ class ObsidianPipelineService:
                     insights=[],
                     recommendations=[],
                     last_run={},
+                    route_trace={},
                 ).model_dump(mode="json")
 
         dashboard_path = self.repository.runs_dir / f"{target_run}_dashboard.json"
@@ -546,6 +575,7 @@ class ObsidianPipelineService:
                 insights=[],
                 recommendations=[],
                 last_run={"run_id": target_run, "status": self.state.status},
+                route_trace=self.state.route_trace,
             ).model_dump(mode="json")
         return json.loads(dashboard_path.read_text(encoding="utf-8"))
 

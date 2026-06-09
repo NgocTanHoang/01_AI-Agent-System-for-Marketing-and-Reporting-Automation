@@ -6,6 +6,14 @@ from src.obsidian.llm import LLMResponse, ModelRouterTool
 from src.obsidian.schemas import Recommendation
 
 
+MARKETING_SYSTEM_CONSTRAINT = (
+    "Bạn là một Chuyên gia phân tích dữ liệu Marketing cao cấp. "
+    "Bạn chỉ được phép trả lời hoàn toàn bằng TIẾNG VIỆT, sử dụng thuật ngữ marketing chuyên nghiệp, "
+    "giữ nguyên mọi giá trị số và đơn vị tiền tệ VND như đã cung cấp. "
+    "Nếu dữ liệu hoặc evidence không đủ, phải nói rõ dữ liệu chưa đủ và tuyệt đối không tự bịa chỉ số."
+)
+
+
 class ObsidianAgents:
     AGENT_SEQUENCE = [
         "Data Analyst Agent",
@@ -19,7 +27,16 @@ class ObsidianAgents:
     def __init__(self, router: ModelRouterTool) -> None:
         self.router = router
 
-    def _complete(self, agent_name: str, system_prompt: str, user_prompt: str, fallback: str) -> LLMResponse:
+    def _complete(
+        self,
+        agent_name: str,
+        system_prompt: str,
+        user_prompt: str,
+        fallback: str,
+        routed_context: str = "",
+    ) -> LLMResponse:
+        if routed_context:
+            user_prompt = f"{user_prompt}\n\nNgữ cảnh evidence đã truy xuất:\n{routed_context}"
         return self.router.complete(
             agent_name=agent_name,
             system_prompt=system_prompt,
@@ -27,71 +44,96 @@ class ObsidianAgents:
             fallback_builder=lambda: fallback,
         )
 
-    def run_data_analyst(self, metrics: dict[str, Any]) -> LLMResponse:
+    def run_data_analyst(self, metrics: dict[str, Any], routed_context: str = "") -> LLMResponse:
         fallback = (
-            f"- Revenue reached {metrics['revenue']:,.0f} VND across {metrics['units_sold']:,} units.\n"
-            f"- ROAS is {metrics['ROAS']:.2f}x and ROI is {metrics['ROI']:.2f}x on the current marketing spend.\n"
-            f"- {metrics['best_selling_product']['name']} leads volume while {metrics['worst_selling_product']['name']} is the weakest SKU."
+            f"- Doanh thu đạt {metrics['revenue']:,.0f} VND từ {metrics['units_sold']:,} sản phẩm đã bán.\n"
+            f"- ROAS hiện tại là {metrics['ROAS']:.2f}x và ROI là {metrics['ROI']:.2f}x trên ngân sách marketing.\n"
+            f"- {metrics['best_selling_product']['name']} đang dẫn đầu doanh số, còn {metrics['worst_selling_product']['name']} là SKU cần ưu tiên cải thiện."
         )
         return self._complete(
             "Data Analyst Agent",
-            "You explain deterministic KPI outputs for a marketing leadership audience. Respond in English only, preserve numeric values exactly, and never convert VND to USD or any other currency. Do not invent missing metrics. Return exactly 3 bullet points and keep each bullet under 24 words.",
-            f"Summarize these KPI outputs in exactly 3 short bullet points. Keep currency labels in VND exactly as provided: {metrics}",
+            (
+                f"{MARKETING_SYSTEM_CONSTRAINT} "
+                "Nhiệm vụ của bạn là diễn giải KPI tất định cho cấp quản lý marketing. "
+                "Trả về đúng 3 gạch đầu dòng ngắn, không thêm tiêu đề."
+            ),
+            f"Tóm tắt bộ KPI sau thành đúng 3 gạch đầu dòng ngắn: {metrics}",
             fallback,
+            routed_context=routed_context,
         )
 
-    def run_market_research(self, topic: str, search_results: list[dict[str, Any]]) -> LLMResponse:
+    def run_market_research(
+        self,
+        topic: str,
+        search_results: list[dict[str, Any]],
+        routed_context: str = "",
+    ) -> LLMResponse:
         if search_results:
             references = "\n".join(
                 f"- {item['title']} | {item['url']} | {item['snippet']} | {item['retrieved_at']}"
                 for item in search_results[:5]
             )
             fallback = (
-                "- AI-led differentiation is becoming a standard smartphone message theme in 2026.\n"
-                "- Premium positioning is still viable where camera and productivity features are tangible.\n"
-                "- Competitive pressure remains high, so messaging quality matters as much as feature breadth."
+                "- Các thông điệp xoay quanh AI và khác biệt hóa trải nghiệm camera tiếp tục xuất hiện nổi bật trong tín hiệu thị trường gần đây.\n"
+                "- Định vị phân khúc cao cấp vẫn khả thi nếu lợi ích sản phẩm được chứng minh rõ ràng trong thông điệp.\n"
+                "- Áp lực cạnh tranh còn cao, vì vậy chất lượng thông điệp và sáng tạo vẫn quan trọng ngang với độ phủ tính năng."
             )
         else:
-            references = "No DDGS search results were available."
+            references = "Không có kết quả tìm kiếm DDGS khả dụng trong lượt chạy này."
             fallback = (
-                "- No live DDGS results were available in this run.\n"
-                "- External market validation is therefore limited.\n"
-                "- Use internal KPI momentum and rerun with DDGS enabled before major budget shifts."
+                "- Hiện chưa có kết quả tìm kiếm thị trường trực tiếp từ DDGS trong lượt chạy này.\n"
+                "- Vì thiếu evidence bên ngoài, cần ưu tiên đọc KPI nội bộ trước khi thay đổi ngân sách lớn.\n"
+                "- Nên chạy lại khi truy xuất web hoạt động ổn định để xác thực xu hướng thị trường."
             )
 
         return self._complete(
             "Market Research Agent",
-            "You summarize market and technology search results. Respond in English only with exactly 3 bullet points. Every bullet must be grounded in the provided sources. Never invent sources and always mention if no source data exists. Keep each bullet under 28 words.",
-            f"Topic: {topic}\nSearch results:\n{references}\nProvide exactly 3 concise market-signal bullets in English, and keep source facts attributable.",
+            (
+                f"{MARKETING_SYSTEM_CONSTRAINT} "
+                "Bạn chỉ được tóm tắt tín hiệu thị trường dựa trên nguồn đã cho. "
+                "Trả về đúng 3 gạch đầu dòng ngắn; nếu evidence trống thì phải nói rõ chưa đủ căn cứ."
+            ),
+            f"Chủ đề: {topic}\nNguồn tìm kiếm:\n{references}\nHãy tạo đúng 3 gạch đầu dòng súc tích về tín hiệu thị trường.",
             fallback,
+            routed_context=routed_context,
         )
 
-    def run_campaign_performance(self, metrics: dict[str, Any]) -> LLMResponse:
+    def run_campaign_performance(self, metrics: dict[str, Any], routed_context: str = "") -> LLMResponse:
         best = metrics["best_campaign"] or {}
         worst = metrics["worst_campaign"] or {}
         fallback = (
-            f"- {best.get('campaign_name', 'No campaign')} leads with success score {best.get('campaign_success_score', 0)} and ROI {best.get('roi', 0)}.\n"
-            f"- {worst.get('campaign_name', 'No campaign')} is weakest and needs tighter spend control.\n"
-            "- Reallocate budget toward higher-conversion channels before increasing total spend."
+            f"- {best.get('campaign_name', 'Không có chiến dịch')} đang dẫn đầu với điểm hiệu quả {best.get('campaign_success_score', 0)} và ROI {best.get('roi', 0)}.\n"
+            f"- {worst.get('campaign_name', 'Không có chiến dịch')} đang yếu nhất và cần kiểm soát chi tiêu chặt hơn.\n"
+            "- Nên dồn ngân sách sang kênh có chuyển đổi tốt hơn trước khi mở rộng tổng ngân sách."
         )
         return self._complete(
             "Campaign Performance Agent",
-            "You evaluate marketing campaign performance using deterministic ROI, ROAS, conversion, and cost metrics. Respond in English only and preserve all numeric values exactly as provided. Return exactly 3 bullet points with no markdown headings.",
-            f"Metrics: {metrics}\nExplain best and worst campaign performance with cost discipline in exactly 3 short bullet points. Do not convert any VND values to other currencies.",
+            (
+                f"{MARKETING_SYSTEM_CONSTRAINT} "
+                "Bạn đánh giá hiệu quả chiến dịch bằng ROI, ROAS, chuyển đổi và chi phí. "
+                "Trả về đúng 3 gạch đầu dòng ngắn, không thêm tiêu đề."
+            ),
+            f"Metrics: {metrics}\nHãy giải thích chiến dịch mạnh nhất và yếu nhất bằng đúng 3 gạch đầu dòng ngắn.",
             fallback,
+            routed_context=routed_context,
         )
 
-    def run_product_strategy(self, metrics: dict[str, Any]) -> LLMResponse:
+    def run_product_strategy(self, metrics: dict[str, Any], routed_context: str = "") -> LLMResponse:
         fallback = (
-            f"- Scale {metrics['best_selling_product']['name']} as the hero SKU.\n"
-            f"- Repair demand for {metrics['worst_selling_product']['name']} with pricing, bundle, or landing-page tests.\n"
-            "- Keep portfolio focus on revenue-leading models before widening assortment spend."
+            f"- Tăng ưu tiên cho {metrics['best_selling_product']['name']} như SKU chủ lực của giai đoạn tới.\n"
+            f"- Cần khắc phục nhu cầu của {metrics['worst_selling_product']['name']} bằng thử nghiệm giá, bundle hoặc landing page.\n"
+            "- Nên giữ trọng tâm danh mục vào các sản phẩm mang doanh thu cao trước khi mở rộng thêm SKU."
         )
         return self._complete(
             "Product Strategy Agent",
-            "You identify product focus priorities using deterministic sales metrics. Respond in English only and preserve all numeric values exactly as provided. Return exactly 3 bullet points with no headings.",
-            f"Metrics: {metrics}\nRecommend product focus and remediation priorities in exactly 3 short bullet points. Do not convert any VND values to other currencies.",
+            (
+                f"{MARKETING_SYSTEM_CONSTRAINT} "
+                "Bạn xác định ưu tiên sản phẩm từ dữ liệu bán hàng tất định. "
+                "Trả về đúng 3 gạch đầu dòng ngắn, không thêm tiêu đề."
+            ),
+            f"Metrics: {metrics}\nHãy đề xuất ưu tiên sản phẩm và hướng xử lý bằng đúng 3 gạch đầu dòng ngắn.",
             fallback,
+            routed_context=routed_context,
         )
 
     def run_insight_synthesizer(
@@ -101,78 +143,84 @@ class ObsidianAgents:
         market_summary: str,
         campaign_summary: str,
         product_summary: str,
+        routed_context: str = "",
     ) -> LLMResponse:
         fallback = (
-            f"- {metrics['best_selling_product']['name']} is the clearest growth lever in the current portfolio.\n"
-            "- Budget should move toward the highest-success channel before expanding total spend.\n"
-            "- Market signals support AI capability and camera value as the strongest message themes."
+            f"- {metrics['best_selling_product']['name']} hiện là đòn bẩy tăng trưởng rõ ràng nhất trong danh mục.\n"
+            "- Ngân sách nên chuyển dần sang kênh có hiệu quả tốt nhất trước khi tăng tổng chi tiêu.\n"
+            "- Tín hiệu thị trường hiện tại ủng hộ thông điệp xoay quanh AI và giá trị camera nếu evidence web đủ mạnh."
         )
         return self._complete(
             "Insight Synthesizer Agent",
-            "You synthesize database facts and market research into strategic conclusions for product and campaign planning. Respond in English only and preserve KPI values and currency units exactly. Return exactly 3 bullet points, each under 30 words.",
+            (
+                f"{MARKETING_SYSTEM_CONSTRAINT} "
+                "Bạn tổng hợp dữ liệu cơ sở và research thị trường thành kết luận chiến lược. "
+                "Trả về đúng 3 gạch đầu dòng, ưu tiên quyết định có thể hành động ngay."
+            ),
             (
                 f"Metrics: {metrics}\n"
-                f"Data Analyst: {data_summary}\n"
-                f"Market Research: {market_summary}\n"
-                f"Campaign Performance: {campaign_summary}\n"
-                f"Product Strategy: {product_summary}\n"
-                "Create exactly 3 concise strategic bullets. Do not convert any VND values to other currencies."
+                f"Tóm tắt Data Analyst: {data_summary}\n"
+                f"Tóm tắt Market Research: {market_summary}\n"
+                f"Tóm tắt Campaign Performance: {campaign_summary}\n"
+                f"Tóm tắt Product Strategy: {product_summary}\n"
+                "Hãy tạo đúng 3 gạch đầu dòng chiến lược bằng tiếng Việt."
             ),
             fallback,
+            routed_context=routed_context,
         )
 
     def build_recommendations(self, metrics: dict[str, Any]) -> list[Recommendation]:
         best_campaign = metrics["best_campaign"] or {}
         return [
             Recommendation(
-                campaign_name="Obsidian AI Upgrade Sprint",
-                target_audience="Performance-focused Millennials and upper-mass Gen Z buyers",
+                campaign_name="Chiến dịch tăng tốc AI Obsidian",
+                target_audience="Nhóm khách hàng Millennials hiệu suất cao và Gen Z cận cao cấp",
                 product_focus=metrics["best_selling_product"]["name"],
                 channel=best_campaign.get("channel", "TikTok"),
-                budget_suggestion=f"Reallocate 15-20% of spend toward {best_campaign.get('channel', 'the top ROI channel')}",
-                kpi_target=f"ROAS > {max((metrics['ROAS'] or 0) * 1.1, 1):.2f}x and conversion rate > {max((metrics['conversion_rate'] or 0) * 1.05, 0):.2%}",
-                expected_impact="Higher revenue concentration on the strongest SKU with a 8-12% lift in attributed revenue if channel efficiency holds.",
-                rationale="The best-selling SKU already has demand momentum, so campaign budget should amplify an asset with proven pull.",
-                risk="If inventory or creative fatigue is already high, the incremental spend may hit diminishing returns.",
-                confidence_level="Medium-High",
+                budget_suggestion=f"Chuyển 15-20% ngân sách sang {best_campaign.get('channel', 'kênh có ROI cao nhất hiện tại')}",
+                kpi_target=f"ROAS > {max((metrics['ROAS'] or 0) * 1.1, 1):.2f}x và tỷ lệ chuyển đổi > {max((metrics['conversion_rate'] or 0) * 1.05, 0):.2%}",
+                expected_impact="Tăng mức tập trung doanh thu vào SKU mạnh nhất và có thể cải thiện doanh thu phân bổ thêm khoảng 8-12% nếu hiệu quả kênh được giữ vững.",
+                rationale="SKU bán tốt nhất đã có đà nhu cầu rõ rệt, nên ngân sách nên khuếch đại tài sản đang có lực kéo thực tế.",
+                risk="Nếu tồn kho hoặc mức độ bão hòa sáng tạo đã cao, phần ngân sách tăng thêm có thể chạm ngưỡng lợi suất giảm dần.",
+                confidence_level="Trung bình cao",
                 action_items=[
-                    "Refresh hero creative around AI productivity and camera proof points.",
-                    "Shift spend in weekly increments instead of a one-time reallocation.",
-                    "Review inventory coverage before scaling the winning channel.",
+                    "Làm mới bộ creative xoay quanh lợi ích AI và bằng chứng trải nghiệm camera.",
+                    "Dịch chuyển ngân sách theo nhịp tuần thay vì tăng mạnh trong một lần.",
+                    "Kiểm tra độ phủ tồn kho trước khi mở rộng kênh đang thắng.",
                 ],
             ),
             Recommendation(
-                campaign_name="Obsidian Recovery Playbook",
-                target_audience="Price-sensitive mainstream buyers in underperforming segments",
+                campaign_name="Kịch bản phục hồi Obsidian",
+                target_audience="Nhóm khách hàng nhạy cảm giá ở các phân khúc đang dưới chuẩn",
                 product_focus=metrics["worst_selling_product"]["name"],
-                channel="Meta + search retargeting",
-                budget_suggestion="Use a tightly controlled test budget with bundle or financing offers",
-                kpi_target="Lift units sold by at least 15% without letting CPA rise above the current blended average",
-                expected_impact="Clarifies whether the weakest SKU can recover through offer/message changes before broader budget is committed.",
-                rationale="The weakest SKU needs a focused test rather than broad spend, using pricing and landing-page refinement to confirm whether the issue is offer, message, or audience.",
-                risk="If the product-market fit is structurally weak, even a controlled test may not recover demand.",
-                confidence_level="Medium",
+                channel="Meta kết hợp retargeting tìm kiếm",
+                budget_suggestion="Dùng ngân sách thử nghiệm gọn với ưu đãi bundle hoặc trả góp",
+                kpi_target="Tăng ít nhất 15% số lượng bán mà không để CPA vượt quá mức blended hiện tại",
+                expected_impact="Giúp xác định nhanh liệu SKU yếu nhất có thể phục hồi nhờ thay đổi ưu đãi và thông điệp trước khi cam kết ngân sách lớn hơn.",
+                rationale="SKU yếu nhất cần một bài test tập trung thay vì phủ rộng ngân sách, nhằm kiểm tra rõ vấn đề nằm ở ưu đãi, thông điệp hay tệp khách hàng.",
+                risk="Nếu product-market fit đang yếu về cấu trúc, ngay cả thử nghiệm có kiểm soát cũng khó kéo lại nhu cầu.",
+                confidence_level="Trung bình",
                 action_items=[
-                    "Launch a limited bundle or financing test for the weakest SKU.",
-                    "Compare conversion by audience segment before expanding spend.",
-                    "Kill the test quickly if CPA rises above the blended average.",
+                    "Khởi chạy test bundle hoặc trả góp giới hạn cho SKU yếu nhất.",
+                    "So sánh chuyển đổi theo từng nhóm đối tượng trước khi mở rộng ngân sách.",
+                    "Dừng thử nghiệm sớm nếu CPA vượt quá mức blended hiện tại.",
                 ],
             ),
             Recommendation(
-                campaign_name="Obsidian Retention Flywheel",
-                target_audience="Existing high-intent visitors and near-upgrade buyers",
+                campaign_name="Vòng lặp giữ chân Obsidian",
+                target_audience="Khách truy cập có ý định cao và nhóm người dùng sắp nâng cấp thiết bị",
                 product_focus=metrics["best_selling_product"]["name"],
-                channel="CRM + Paid Retargeting",
-                budget_suggestion="Reserve 8-12% of spend for retargeting and CRM-assisted conversion sequences",
-                kpi_target=f"Improve conversion rate to at least {max((metrics['conversion_rate'] or 0) * 1.08, 0):.2%} while protecting blended ROAS above {max((metrics['ROAS'] or 0) * 0.95, 1):.2f}x",
-                expected_impact="Captures more value from existing demand before acquiring incremental top-of-funnel traffic.",
-                rationale="The current dataset already shows strong sales velocity on hero SKUs, so retention and remarketing can monetize warm demand more efficiently than cold acquisition.",
-                risk="If audience pools are too small or already saturated, incremental conversion lift may plateau quickly.",
-                confidence_level="Medium-High",
+                channel="CRM kết hợp Paid Retargeting",
+                budget_suggestion="Giữ lại 8-12% ngân sách cho retargeting và chuỗi CRM hỗ trợ chuyển đổi",
+                kpi_target=f"Nâng tỷ lệ chuyển đổi lên ít nhất {max((metrics['conversion_rate'] or 0) * 1.08, 0):.2%} đồng thời giữ ROAS blended trên {max((metrics['ROAS'] or 0) * 0.95, 1):.2f}x",
+                expected_impact="Tận dụng tốt hơn nhu cầu hiện hữu trước khi phải mở rộng thêm chi tiêu vào đầu phễu lạnh.",
+                rationale="Dữ liệu hiện tại cho thấy SKU chủ lực có tốc độ bán tốt, nên giữ chân và remarketing có thể thương mại hóa nhu cầu ấm hiệu quả hơn cold acquisition.",
+                risk="Nếu quy mô tệp người dùng ấm còn nhỏ hoặc đã bão hòa, mức tăng chuyển đổi thêm sẽ nhanh chóng chững lại.",
+                confidence_level="Trung bình cao",
                 action_items=[
-                    "Build a 7-day retargeting audience around hero SKU product views.",
-                    "Pair retargeting with urgency or trade-in messaging.",
-                    "Measure assisted conversions separately from prospecting campaigns.",
+                    "Tạo tệp retargeting 7 ngày cho lượt xem SKU chủ lực.",
+                    "Kết hợp retargeting với thông điệp khẩn trương hoặc trade-in.",
+                    "Đo assisted conversion tách biệt với nhóm prospecting.",
                 ],
             ),
         ]

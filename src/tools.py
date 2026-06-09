@@ -10,6 +10,7 @@ from ddgs import DDGS
 from dotenv import load_dotenv
 from crewai.tools import BaseTool, tool
 from pydantic import Field, PrivateAttr
+from src.obsidian.repository import DatabaseTool
 
 load_dotenv()
 
@@ -93,54 +94,24 @@ class EnterpriseDataTools:
             self.db_path = str(DATABASE_PATH)
         else:
             self.db_path = db_path
+        self.repository = DatabaseTool(db_path=self.db_path)
 
     def _validate_query(self, query: str) -> str:
-        """
-        Principal Engineer's Guardrail:
-        1. Prevents SQL Injection by whitelisting SELECT.
-        2. Enforces LIMIT to prevent memory overflow or infinite reading.
-        3. Simple blacklist for destructive commands.
-        """
-        q = query.strip().upper()
-        
-        # Guard 1: Read-only check
-        if not q.startswith("SELECT"):
-            raise ValueError("Chỉ chấp nhận lệnh SELECT để đảm bảo an toàn dữ liệu.")
-        
-        # Guard 2: Destructive keyword blacklist
-        destructive = ["DROP", "DELETE", "UPDATE", "INSERT", "ALTER", "TRUNCATE", "EXEC", "CREATE"]
-        if any(re.search(rf"\b{word}\b", q) for word in destructive):
-            raise ValueError(f"Phát hiện từ khóa bị cấm: {destructive}")
-        
-        # Guard 3: Multiple statements check
-        if ";" in query:
-             # Allow if it's the last char, but block if multiple
-             if query.rstrip().count(";") > 1 or not query.rstrip().endswith(";"):
-                 raise ValueError("Chỉ chấp nhận một câu lệnh SQL duy nhất.")
-
-        # Guard 4: Enforce LIMIT
-        if "LIMIT" not in q:
-            query = query.rstrip().rstrip(";") + " LIMIT 50"
-        
-        return query
+        return self.repository.validate_dynamic_query(query)
 
     def query_marketing_db(self, query: str, output_format: str = "markdown") -> str:
         """Truy vấn SQLite Marketing Intelligence với lớp bảo mật Validated Execution."""
         try:
             validated_query = self._validate_query(query)
-            
-            with sqlite3.connect(self.db_path) as conn:
-                # database-level read-only
-                conn.execute("PRAGMA query_only = ON")
-                
-                df = pd.read_sql_query(validated_query, conn)
-                
-                if df.empty:
-                    return "Không tìm thấy kết quả nào trong Database."
-                
-                if output_format == "markdown":
-                    return df.to_markdown(index=False)
-                return df.to_json(orient="records")
+            rows = self.repository.execute_safe_query(validated_query)
+            df = pd.DataFrame(rows)
+
+            if df.empty:
+                return "Không tìm thấy kết quả nào trong Database."
+
+            if output_format == "markdown":
+                return df.to_markdown(index=False)
+            return df.to_json(orient="records")
                 
         except Exception as e:
             # Error guidance for the Agent

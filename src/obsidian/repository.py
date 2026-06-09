@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from src.config import DATABASE_PATH, PROCESSED_DATA_DIR
+from src.config import DATABASE_PATH, PROCESSED_DATA_DIR, SQLITE_BUSY_TIMEOUT_MS, SQLITE_ENABLE_WAL
 
 
 class DatabaseTool:
@@ -17,17 +18,78 @@ class DatabaseTool:
         "sales_performance",
         "competitor_products",
     }
+    DESTRUCTIVE_KEYWORDS = {
+        "DROP",
+        "DELETE",
+        "UPDATE",
+        "INSERT",
+        "ALTER",
+        "TRUNCATE",
+        "EXEC",
+        "CREATE",
+        "PRAGMA",
+        "ATTACH",
+        "DETACH",
+        "VACUUM",
+        "REINDEX",
+        "ANALYZE",
+    }
+    BLOCKED_QUERY_PATTERNS = (
+        r"\bsqlite_master\b",
+        r"\bsqlite_schema\b",
+        r"\bsqlite_temp_master\b",
+        r"\bpragma_[a-z_]+\b",
+        r"\binformation_schema\b",
+        r"\bpg_[a-z_]+\b",
+        r"/\*",
+        r"--",
+    )
+    RECOMMENDED_INDEXES = (
+        "CREATE INDEX IF NOT EXISTS idx_sales_campaign_id ON sales(campaign_id)",
+        "CREATE INDEX IF NOT EXISTS idx_sales_model_region ON sales(model_name, region)",
+        "CREATE INDEX IF NOT EXISTS idx_sales_launch_date ON sales(launch_date)",
+        "CREATE INDEX IF NOT EXISTS idx_campaigns_channel_roi ON marketing_campaigns(channel, roi DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_campaigns_date_range ON marketing_campaigns(start_date, end_date)",
+        "CREATE INDEX IF NOT EXISTS idx_sales_performance_month_model ON sales_performance(month_period, model_name)",
+        "CREATE INDEX IF NOT EXISTS idx_sentiment_keyword_mentions ON social_sentiment(keyword, total_mentions DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_competitor_model_price ON competitor_products(model_name, current_price)",
+    )
 
     def __init__(self, db_path: str | Path | None = None, processed_dir: str | Path | None = None) -> None:
         self.db_path = Path(db_path or DATABASE_PATH)
         self.processed_dir = Path(processed_dir or PROCESSED_DATA_DIR)
         self.runs_dir = self.processed_dir / "obsidian_runs"
         self.runs_dir.mkdir(parents=True, exist_ok=True)
+        self._ensure_indexes()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
+    def _apply_connection_pragmas(self, conn: sqlite3.Connection, read_only: bool) -> None:
+        conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        if not read_only:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA synchronous = NORMAL")
+        if read_only:
+            conn.execute("PRAGMA query_only = ON")
+
+    def _connect(self, read_only: bool = False) -> sqlite3.Connection:
+        if read_only:
+            conn = sqlite3.connect(
+                f"file:{self.db_path}?mode=ro",
+                uri=True,
+                timeout=max(SQLITE_BUSY_TIMEOUT_MS / 1000, 1),
+            )
+        else:
+            conn = sqlite3.connect(str(self.db_path), timeout=max(SQLITE_BUSY_TIMEOUT_MS / 1000, 1))
         conn.row_factory = sqlite3.Row
+        self._apply_connection_pragmas(conn, read_only=read_only)
         return conn
+
+    def _ensure_indexes(self) -> None:
+        if not self.db_path.exists():
+            return
+        with self._connect() as conn:
+            for statement in self.RECOMMENDED_INDEXES:
+                conn.execute(statement)
+            conn.commit()
 
     def database_exists(self) -> bool:
         return self.db_path.exists()
@@ -36,7 +98,7 @@ class DatabaseTool:
         if not self.database_exists():
             return ["Database file is missing."]
 
-        with self._connect() as conn:
+        with self._connect(read_only=True) as conn:
             rows = conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'"
             ).fetchall()
@@ -45,13 +107,77 @@ class DatabaseTool:
         return [f"Missing required table: {name}" for name in missing]
 
     def fetch_rows(self, query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-        with self._connect() as conn:
+        with self._connect(read_only=True) as conn:
             return [dict(row) for row in conn.execute(query, params).fetchall()]
 
     def fetch_one(self, query: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
-        with self._connect() as conn:
+        with self._connect(read_only=True) as conn:
             row = conn.execute(query, params).fetchone()
         return dict(row) if row else None
+
+    def validate_dynamic_query(self, query: str) -> str:
+        normalized = query.strip()
+        upper = normalized.upper()
+
+        if not upper.startswith("SELECT"):
+            raise ValueError("Only SELECT statements are allowed for dynamic SQL execution.")
+
+        if any(re.search(rf"\b{word}\b", upper) for word in self.DESTRUCTIVE_KEYWORDS):
+            raise ValueError("Dynamic SQL contains a blocked keyword.")
+
+        if any(re.search(pattern, upper, flags=re.IGNORECASE) for pattern in self.BLOCKED_QUERY_PATTERNS):
+            raise ValueError("Dynamic SQL attempted to access a blocked system object or comment syntax.")
+
+        if ";" in normalized:
+            if normalized.rstrip().count(";") > 1 or not normalized.rstrip().endswith(";"):
+                raise ValueError("Only one SQL statement is allowed.")
+
+        if "LIMIT" not in upper:
+            normalized = normalized.rstrip().rstrip(";") + " LIMIT 50"
+
+        return normalized
+
+    def execute_safe_query(self, query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        validated = self.validate_dynamic_query(query)
+        with self._connect(read_only=True) as conn:
+            return [dict(row) for row in conn.execute(validated, params).fetchall()]
+
+    def list_indexes(self) -> dict[str, list[str]]:
+        output: dict[str, list[str]] = {}
+        with self._connect(read_only=True) as conn:
+            for table in sorted(self.REQUIRED_TABLES):
+                rows = conn.execute(f"PRAGMA index_list({table})").fetchall()
+                output[table] = [row["name"] for row in rows]
+        return output
+
+    def storage_status(self) -> dict[str, Any]:
+        journal_mode = "unknown"
+        try:
+            with self._connect() as conn:
+                row = conn.execute("PRAGMA journal_mode").fetchone()
+                if row is None:
+                    journal_mode = "unknown"
+                elif isinstance(row, sqlite3.Row):
+                    journal_mode = str(row[0])
+                else:
+                    journal_mode = str(row[0])
+        except Exception:
+            journal_mode = "unknown"
+
+        return {
+            "read_only": True,
+            "wal_active": journal_mode.lower() == "wal" or SQLITE_ENABLE_WAL,
+            "journal_mode": journal_mode,
+            "busy_timeout_ms": SQLITE_BUSY_TIMEOUT_MS,
+        }
+
+    def schema_reference(self) -> dict[str, list[str]]:
+        output: dict[str, list[str]] = {}
+        with self._connect(read_only=True) as conn:
+            for table in sorted(self.REQUIRED_TABLES):
+                rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+                output[table] = [row["name"] for row in rows]
+        return output
 
     def load_snapshot(self) -> dict[str, Any]:
         schema_errors = self.validate_schema()
@@ -129,7 +255,7 @@ class DatabaseTool:
                 {
                     "id": stem,
                     "filename": path.name,
-                    "title": "Obsidian Intelligence Report",
+                    "title": "Báo cáo Obsidian Marketing Intelligence",
                     "created_at": datetime.fromtimestamp(path.stat().st_mtime),
                     "size_kb": round(path.stat().st_size / 1024.0, 2),
                     "run_id": run_id,

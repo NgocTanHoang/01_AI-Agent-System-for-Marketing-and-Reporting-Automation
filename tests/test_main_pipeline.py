@@ -46,5 +46,5 @@ def test_mock_pipeline_generates_obsidian_report(tmp_path, monkeypatch):
     report = report_path.read_text(encoding="utf-8")
 
     assert result["status"] == "COMPLETED"
-    assert "## 1. Executive Summary" in report
-    assert "## 11. Next Actions" in report
+    assert "## 1. Tóm tắt điều hành" in report
+    assert "## 11. Hành động tiếp theo" in report

@@ -4,11 +4,14 @@ import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Literal
 
 from litellm import completion
 
 from src.config import load_pipeline_settings
+
+
+ProviderProfile = Literal["reasoning", "routing", "coding"]
 
 
 @dataclass
@@ -24,44 +27,136 @@ class LLMResponse:
     error: str | None = None
 
 
-class _RateLimiter:
-    def __init__(self, rpm: int) -> None:
-        self.rpm = rpm
-        self.lock = threading.Lock()
-        self.request_times: list[float] = []
+@dataclass(frozen=True)
+class ProviderTarget:
+    provider_name: str
+    model_id: str
+    api_key: str | None
+    rpm_limit: int | None = None
 
-    def acquire(self) -> None:
+
+class _RateLimiter:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.request_times: dict[str, list[float]] = {}
+
+    def acquire(self, key: str, rpm: int) -> None:
         with self.lock:
             now = time.time()
             window_start = now - 60
-            self.request_times = [item for item in self.request_times if item >= window_start]
-            if len(self.request_times) >= self.rpm:
-                sleep_for = 60 - (now - self.request_times[0]) + 0.05
+            request_times = self.request_times.get(key, [])
+            request_times = [item for item in request_times if item >= window_start]
+            if len(request_times) >= rpm:
+                sleep_for = 60 - (now - request_times[0]) + 0.05
                 if sleep_for > 0:
                     time.sleep(sleep_for)
-            self.request_times.append(time.time())
+            request_times.append(time.time())
+            self.request_times[key] = request_times
 
 
 class ModelRouterTool:
     def __init__(self) -> None:
         settings = load_pipeline_settings()
-        self.primary = settings["llm"]["primary"]
-        self.backup = settings["llm"]["backup"]
-        self.primary_rpm = int(os.getenv("NVIDIA_RPM_LIMIT", "40"))
+        llm_settings = settings["llm"]
+        self.primary = llm_settings["primary"]
+        self.backup = llm_settings["backup"]
+        self.additional_fallbacks = llm_settings.get("fallbacks", [])
         self.mode_provider = os.getenv("MODEL_PROVIDER", "auto").lower()
         self.mock_mode = os.getenv("ENABLE_MOCK_LLM", "true").lower() in {"1", "true", "yes", "on"}
-        self.rate_limiter = _RateLimiter(self.primary_rpm)
+        self.primary_rpm = int(os.getenv("NVIDIA_RPM_LIMIT", "40"))
+        self.openrouter_rpm = int(os.getenv("OPENROUTER_RPM_LIMIT", "60"))
+        self.routing_model_id = os.getenv(
+            "OPENROUTER_ROUTING_MODEL_ID",
+            "openrouter/google/gemma-4-31b-it:free",
+        )
+        self.coding_model_id = os.getenv(
+            "OPENROUTER_CODING_MODEL_ID",
+            "openrouter/google/gemma-4-31b-it:free",
+        )
+        self.reasoning_fallback_model_id = os.getenv(
+            "OPENROUTER_REASONING_MODEL_ID",
+            "openrouter/openai/gpt-oss-120b:free",
+        )
+        self.routing_temperature = float(os.getenv("ROUTING_TEMPERATURE", "0.0"))
+        self.coding_temperature = float(os.getenv("CODING_TEMPERATURE", "0.1"))
+        self.reasoning_temperature = float(os.getenv("REASONING_TEMPERATURE", "0.2"))
+        self.rate_limiter = _RateLimiter()
 
-    def _providers(self) -> list[tuple[str, dict, str | None]]:
-        primary_key = os.getenv("NVIDIA_NIM_API_KEY") or os.getenv("NVIDIA_API_KEY")
-        backup_key = os.getenv("OPENROUTER_API_KEY")
-        options = [
-            ("nvidia", self.primary, primary_key),
-            ("openrouter", self.backup, backup_key),
+    def _provider_api_keys(self) -> dict[str, str | None]:
+        return {
+            "nvidia": os.getenv("NVIDIA_NIM_API_KEY") or os.getenv("NVIDIA_API_KEY"),
+            "openrouter": os.getenv("OPENROUTER_API_KEY"),
+        }
+
+    def _build_openrouter_chain(self, profile: ProviderProfile = "reasoning") -> list[ProviderTarget]:
+        api_key = self._provider_api_keys()["openrouter"]
+        seen: set[str] = set()
+        chain: list[ProviderTarget] = []
+        if profile == "routing":
+            preferred_model_ids = [
+                self.routing_model_id,
+                self.backup["model_id"],
+                self.coding_model_id,
+                self.reasoning_fallback_model_id,
+            ]
+        elif profile == "coding":
+            preferred_model_ids = [
+                self.coding_model_id,
+                self.backup["model_id"],
+                self.reasoning_fallback_model_id,
+                self.routing_model_id,
+            ]
+        else:
+            preferred_model_ids = [
+                self.backup["model_id"],
+                self.reasoning_fallback_model_id,
+                self.routing_model_id,
+                self.coding_model_id,
+            ]
+        model_ids = preferred_model_ids + [
+            item["model_id"] for item in self.additional_fallbacks if item.get("model_id")
         ]
-        if self.mode_provider == "openrouter":
-            options.reverse()
-        return options
+        for model_id in model_ids:
+            if model_id in seen:
+                continue
+            seen.add(model_id)
+            chain.append(
+                ProviderTarget(
+                    provider_name="openrouter",
+                    model_id=model_id,
+                    api_key=api_key,
+                    rpm_limit=self.openrouter_rpm,
+                )
+            )
+        return chain
+
+    def _providers(self, profile: ProviderProfile = "reasoning") -> list[ProviderTarget]:
+        api_keys = self._provider_api_keys()
+        nvidia_target = ProviderTarget(
+            provider_name="nvidia",
+            model_id=self.primary["model_id"],
+            api_key=api_keys["nvidia"],
+            rpm_limit=self.primary_rpm,
+        )
+        openrouter_chain = self._build_openrouter_chain(profile=profile)
+
+        if profile in {"routing", "coding"}:
+            preferred = openrouter_chain + [nvidia_target]
+        elif self.mode_provider == "openrouter":
+            preferred = openrouter_chain + [nvidia_target]
+        elif self.mode_provider == "nvidia":
+            preferred = [nvidia_target] + openrouter_chain
+        else:
+            preferred = [nvidia_target] + openrouter_chain
+
+        return preferred
+
+    def _temperature_for_profile(self, profile: ProviderProfile) -> float:
+        if profile == "routing":
+            return self.routing_temperature
+        if profile == "coding":
+            return self.coding_temperature
+        return self.reasoning_temperature
 
     def complete(
         self,
@@ -69,55 +164,57 @@ class ModelRouterTool:
         system_prompt: str,
         user_prompt: str,
         fallback_builder: Callable[[], str],
+        profile: ProviderProfile = "reasoning",
     ) -> LLMResponse:
         if self.mock_mode:
             return LLMResponse(
                 content=fallback_builder(),
                 provider="mock",
-                model="mock-rule-engine",
+                model=f"mock-{profile}-rule-engine",
                 latency_ms=0,
                 used_mock=True,
             )
 
         errors: list[str] = []
-        for provider_name, provider_config, api_key in self._providers():
-            if not api_key:
-                errors.append(f"{provider_name}: missing API key")
+        for target in self._providers(profile=profile):
+            if not target.api_key:
+                errors.append(f"{target.provider_name}:{target.model_id}: missing API key")
                 continue
 
             start = time.perf_counter()
             try:
-                if provider_name == "nvidia":
-                    self.rate_limiter.acquire()
+                if target.rpm_limit:
+                    rate_key = f"{target.provider_name}:{target.model_id}"
+                    self.rate_limiter.acquire(rate_key, target.rpm_limit)
                 response = completion(
-                    model=provider_config["model_id"],
-                    api_key=api_key,
+                    model=target.model_id,
+                    api_key=target.api_key,
                     messages=[
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": user_prompt},
                     ],
                     timeout=90,
-                    temperature=0.2,
+                    temperature=self._temperature_for_profile(profile),
                     max_tokens=1800,
                 )
                 latency_ms = int((time.perf_counter() - start) * 1000)
                 content = response["choices"][0]["message"]["content"]
                 return LLMResponse(
                     content=content,
-                    provider=provider_name,
-                    model=provider_config["model_id"],
+                    provider=target.provider_name,
+                    model=target.model_id,
                     latency_ms=latency_ms,
                     prompt_tokens=(response.get("usage") or {}).get("prompt_tokens"),
                     completion_tokens=(response.get("usage") or {}).get("completion_tokens"),
                     total_tokens=(response.get("usage") or {}).get("total_tokens"),
                 )
             except Exception as exc:  # pragma: no cover - exact provider failure varies
-                errors.append(f"{provider_name}: {exc}")
+                errors.append(f"{target.provider_name}:{target.model_id}: {exc}")
 
         return LLMResponse(
             content=fallback_builder(),
             provider="fallback",
-            model="deterministic-fallback",
+            model=f"deterministic-{profile}-fallback",
             latency_ms=0,
             used_mock=True,
             error=" | ".join(errors) if errors else "No provider succeeded.",

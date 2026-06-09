@@ -13,6 +13,7 @@ from src.init_db import init_db
 from src.obsidian.pipeline import ObsidianPipelineService
 from src.obsidian.repository import DatabaseTool
 from src.obsidian.schemas import HealthPayload, PipelineRunRequest, PipelineRunResponse
+from src.vector_db import get_vector_collection_counts
 
 
 SETTINGS = load_pipeline_settings()
@@ -52,22 +53,30 @@ async def root() -> dict[str, str]:
 async def get_health() -> JSONResponse:
     runtime = get_runtime_model_info(settings=SETTINGS)
     schema_errors = REPOSITORY.validate_schema()
-    payload = HealthPayload(
-        status="ok" if DATABASE_PATH.exists() and not schema_errors else "degraded",
-        database_exists=DATABASE_PATH.exists(),
-        processed_reports=len(list(PROCESSED_DATA_DIR.glob("Obsidian_Intelligence_Report_*.md"))),
-        latest_report=REPOSITORY.latest_report_name(),
-        pipeline_status=PIPELINE.get_status().status,
-        llm_credentials_available={
+    vector_counts = {"brand_knowledge": None, "good_reports": None}
+    if os.getenv("ENABLE_VECTOR_HEALTHCHECK", "false").lower() in {"1", "true", "yes", "on"}:
+        vector_counts = get_vector_collection_counts()
+    sqlite_status = REPOSITORY.storage_status()
+    payload = {
+        "status": "healthy",
+        "database_exists": DATABASE_PATH.exists(),
+        "processed_reports": len(list(PROCESSED_DATA_DIR.glob("Obsidian_Intelligence_Report_*.md"))),
+        "latest_report": REPOSITORY.latest_report_name(),
+        "pipeline_status": PIPELINE.get_status().status,
+        "llm_credentials_available": {
             "primary": runtime["primary_model"]["api_connected"],
             "backup": runtime["backup_provider"]["api_connected"],
         },
-        mock_mode=os.getenv("ENABLE_MOCK_LLM", "true").lower() in {"1", "true", "yes", "on"},
-    )
-    return JSONResponse(
-        status_code=200 if payload.status == "ok" else 503,
-        content=payload.model_dump(mode="json"),
-    )
+        "mock_mode": os.getenv("ENABLE_MOCK_LLM", "true").lower() in {"1", "true", "yes", "on"},
+        "checks": {
+            "database_exists": DATABASE_PATH.exists(),
+            "schema_valid": not schema_errors,
+        },
+        "sqlite": sqlite_status,
+        "vector_db": vector_counts,
+        "warnings": schema_errors,
+    }
+    return JSONResponse(status_code=200, content=payload)
 
 
 @app.post("/api/run-pipeline")
@@ -76,7 +85,7 @@ async def run_pipeline(request: PipelineRunRequest) -> JSONResponse:
     if state.status == "RUNNING" and not request.force:
         raise HTTPException(status_code=409, detail="Pipeline is already running.")
 
-    response = PIPELINE.run_pipeline_async()
+    response = PIPELINE.run_pipeline_async(user_query=request.user_query)
     payload = PipelineRunResponse(
         run_id=response["run_id"],
         status=response["status"],

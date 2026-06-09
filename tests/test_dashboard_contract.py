@@ -22,6 +22,7 @@ def test_dashboard_data_matches_contract(tmp_path, monkeypatch):
         "insights",
         "recommendations",
         "last_run",
+        "route_trace",
     }
     assert set(dashboard["charts"].keys()) == {
         "revenue_by_campaign",
@@ -36,6 +37,7 @@ def test_dashboard_data_matches_contract(tmp_path, monkeypatch):
     assert dashboard["last_run"]["status"] == "COMPLETED"
     assert dashboard["last_run"]["completed_at"] is not None
     assert dashboard["last_run"]["report_path"]
+    assert "route" in dashboard["route_trace"]
     for chart in dashboard["charts"].values():
         assert "labels" in chart
         assert "datasets" in chart

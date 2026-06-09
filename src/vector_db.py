@@ -13,12 +13,26 @@ import os
 import hashlib
 import logging
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import chromadb
 from chromadb.utils import embedding_functions
 
 logger = logging.getLogger("vector_db")
+
+
+def get_vector_collection_counts(db_path: Optional[str] = None) -> dict[str, int | None]:
+    from src.config import PROJECT_ROOT
+
+    target_path = db_path or str(PROJECT_ROOT / "data" / "chromadb")
+    client = chromadb.PersistentClient(path=target_path)
+    counts: dict[str, int | None] = {}
+    for collection_name in ("brand_knowledge", "good_reports"):
+        try:
+            counts[collection_name] = client.get_collection(name=collection_name).count()
+        except Exception:
+            counts[collection_name] = None
+    return counts
 
 
 # ---------------------------------------------------------------------------
@@ -37,7 +51,12 @@ class BrandKnowledgeDB:
     CHUNK_SIZE = 500
     CHUNK_OVERLAP = 50
 
-    def __init__(self, db_path: Optional[str] = None, content_dir: Optional[str] = None):
+    def __init__(
+        self,
+        db_path: Optional[str] = None,
+        content_dir: Optional[str] = None,
+        embedding_fn: Any | None = None,
+    ):
         from src.config import PROJECT_ROOT, RAW_DATA_DIR
 
         self._db_path = db_path or str(PROJECT_ROOT / "data" / "chromadb")
@@ -45,7 +64,7 @@ class BrandKnowledgeDB:
         os.makedirs(self._db_path, exist_ok=True)
 
         self._client = chromadb.PersistentClient(path=self._db_path)
-        self._embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
+        self._embedding_fn = embedding_fn or embedding_functions.SentenceTransformerEmbeddingFunction(
             model_name="all-MiniLM-L6-v2"
         )
         self._collection = self._client.get_or_create_collection(
@@ -179,6 +198,14 @@ class BrandKnowledgeDB:
     def count(self) -> int:
         return self._collection.count()
 
+    def collection_status(self) -> dict[str, Any]:
+        return {
+            "path": self._db_path,
+            "collection_name": "brand_knowledge",
+            "count": self.count(),
+            "content_dir": self._content_dir,
+        }
+
 
 # ---------------------------------------------------------------------------
 # 2. REPORT HISTORY DB — Vector DB cho few-shot RAG (giữ nguyên logic cũ)
@@ -187,13 +214,13 @@ class BrandKnowledgeDB:
 class ReportHistoryDB:
     """Lưu trữ báo cáo được đánh giá tốt để làm few-shot examples."""
 
-    def __init__(self):
+    def __init__(self, db_path: Optional[str] = None, embedding_fn: Any | None = None):
         from src.config import PROJECT_ROOT
-        db_path = str(PROJECT_ROOT / "data" / "chromadb")
+        db_path = db_path or str(PROJECT_ROOT / "data" / "chromadb")
         os.makedirs(db_path, exist_ok=True)
 
         self.client = chromadb.PersistentClient(path=db_path)
-        self.embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
+        self.embedding_fn = embedding_fn or embedding_functions.SentenceTransformerEmbeddingFunction(
             model_name="all-MiniLM-L6-v2"
         )
         self.collection = self.client.get_or_create_collection(

@@ -1,7 +1,14 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "")
 
-function buildUrl(path) {
+export function buildUrl(path) {
+  if (import.meta.env.PROD) {
+    return path
+  }
   return API_BASE_URL ? `${API_BASE_URL}${path}` : path
+}
+
+export function buildStreamUrl(path) {
+  return buildUrl(path)
 }
 
 async function fetchJson(path, options = {}) {
@@ -18,7 +25,12 @@ async function fetchJson(path, options = {}) {
 export const api = {
   health: () => fetchJson("/api/health"),
   modelInfo: () => fetchJson("/api/model-info"),
-  runPipeline: () => fetchJson("/api/run-pipeline", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force: false }) }),
+  runPipeline: (userQuery) =>
+    fetchJson("/api/run-pipeline", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ force: false, user_query: userQuery }),
+    }),
   pipelineStatus: () => fetchJson("/api/pipeline-status"),
   agentLogs: (runId = "") => fetchJson(`/api/agent-logs${runId ? `?run_id=${encodeURIComponent(runId)}` : ""}`),
   dashboardData: (runId = "") => fetchJson(`/api/dashboard-data${runId ? `?run_id=${encodeURIComponent(runId)}` : ""}`),

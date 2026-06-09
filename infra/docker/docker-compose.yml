@@ -1,75 +1,53 @@
 services:
-  ai-marketing-web:
+  backend:
     build:
       context: ../..
-      dockerfile: infra/docker/Dockerfile
-    container_name: ai-marketing-web
+      dockerfile: infra/docker/Dockerfile.backend
+    container_name: marketing-agent-backend
     ports:
       - "8000:8000"
     volumes:
-      - ../../data:/app/data
+      - ../../data/raw:/app/data/raw
+      - ../../data/processed:/app/data/processed
+      - ../../data/chromadb:/app/data/chromadb
       - ../../logs:/app/logs
     environment:
-      ENABLE_MOCK_LLM: ${ENABLE_MOCK_LLM:-true}
+      ENABLE_MOCK_LLM: ${ENABLE_MOCK_LLM:-false}
       ENABLE_LLM_REPORT_WRITER: ${ENABLE_LLM_REPORT_WRITER:-false}
-      DDGS_ENABLED: ${DDGS_ENABLED:-false}
+      DDGS_ENABLED: ${DDGS_ENABLED:-true}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-auto}
       HEALTHCHECK_MODE: ${HEALTHCHECK_MODE:-web}
       HEALTHCHECK_URL: ${HEALTHCHECK_URL:-http://127.0.0.1:8000/api/health}
       HEALTHCHECK_REQUIRE_VECTOR_MODULES: ${HEALTHCHECK_REQUIRE_VECTOR_MODULES:-false}
-      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:80,http://127.0.0.1:80,http://localhost:8000,http://127.0.0.1:8000}
       NVIDIA_NIM_API_KEY: ${NVIDIA_NIM_API_KEY:-}
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NVIDIA_RPM_LIMIT: ${NVIDIA_RPM_LIMIT:-40}
-      OPENROUTER_MODEL_ID: ${OPENROUTER_MODEL_ID:-openai/gpt-oss-120b:free}
-      OPENROUTER_MODEL_NAME: ${OPENROUTER_MODEL_NAME:-gpt-oss-120b (free)}
+      OPENROUTER_RPM_LIMIT: ${OPENROUTER_RPM_LIMIT:-60}
+      OPENROUTER_MODEL_ID: ${OPENROUTER_MODEL_ID:-google/gemma-4-31b-it:free}
+      OPENROUTER_MODEL_NAME: ${OPENROUTER_MODEL_NAME:-gemma-4-31b-it (free)}
       OPENROUTER_MODEL_CONTEXT_WINDOW: ${OPENROUTER_MODEL_CONTEXT_WINDOW:-131K}
-    env_file:
-      - path: ../../.env
-        required: false
-      - path: ../../.env.local
-        required: false
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      OPENROUTER_FALLBACK_MODEL_ID: ${OPENROUTER_FALLBACK_MODEL_ID:-openai/gpt-oss-120b:free}
+      OPENROUTER_FALLBACK_MODEL_NAME: ${OPENROUTER_FALLBACK_MODEL_NAME:-gpt-oss-120b (free)}
+      OPENROUTER_ROUTING_MODEL_ID: ${OPENROUTER_ROUTING_MODEL_ID:-openrouter/google/gemma-4-31b-it:free}
+      OPENROUTER_CODING_MODEL_ID: ${OPENROUTER_CODING_MODEL_ID:-openrouter/google/gemma-4-31b-it:free}
+      OPENROUTER_REASONING_MODEL_ID: ${OPENROUTER_REASONING_MODEL_ID:-openrouter/openai/gpt-oss-120b:free}
+      ROUTING_TEMPERATURE: ${ROUTING_TEMPERATURE:-0.0}
+      CODING_TEMPERATURE: ${CODING_TEMPERATURE:-0.1}
+      REASONING_TEMPERATURE: ${REASONING_TEMPERATURE:-0.2}
+      SQLITE_BUSY_TIMEOUT_MS: ${SQLITE_BUSY_TIMEOUT_MS:-30000}
+      SQLITE_ENABLE_WAL: ${SQLITE_ENABLE_WAL:-true}
     restart: unless-stopped
 
-  ai-marketing-worker:
+  frontend:
     build:
       context: ../..
-      dockerfile: infra/docker/Dockerfile.worker
-      args:
-        INSTALL_LOCAL_EMBEDDINGS: ${WORKER_INSTALL_LOCAL_EMBEDDINGS:-false}
-    container_name: ai-marketing-worker
-    profiles: ["batch"]
-    volumes:
-      - ../../data:/app/data
-      - ../../logs:/app/logs
-    environment:
-      ENABLE_MOCK_LLM: ${ENABLE_MOCK_LLM:-true}
-      ENABLE_LLM_REPORT_WRITER: ${ENABLE_LLM_REPORT_WRITER:-false}
-      DDGS_ENABLED: ${DDGS_ENABLED:-false}
-      MODEL_PROVIDER: ${MODEL_PROVIDER:-auto}
-      HEALTHCHECK_MODE: ${HEALTHCHECK_MODE:-worker}
-      HEALTHCHECK_REQUIRE_VECTOR_MODULES: ${HEALTHCHECK_REQUIRE_VECTOR_MODULES:-false}
-      NVIDIA_NIM_API_KEY: ${NVIDIA_NIM_API_KEY:-}
-      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      NVIDIA_RPM_LIMIT: ${NVIDIA_RPM_LIMIT:-40}
-      OPENROUTER_MODEL_ID: ${OPENROUTER_MODEL_ID:-openai/gpt-oss-120b:free}
-      OPENROUTER_MODEL_NAME: ${OPENROUTER_MODEL_NAME:-gpt-oss-120b (free)}
-      OPENROUTER_MODEL_CONTEXT_WINDOW: ${OPENROUTER_MODEL_CONTEXT_WINDOW:-131K}
-    env_file:
-      - path: ../../.env
-        required: false
-      - path: ../../.env.local
-        required: false
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    restart: "no"
+      dockerfile: infra/docker/Dockerfile.frontend
+    container_name: marketing-agent-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    restart: unless-stopped

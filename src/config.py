@@ -30,10 +30,14 @@ HTTP_TIMEOUT = 30
 LLM_TIMEOUT = 600
 MAX_RETRIES = 3
 PIPELINE_CONFIG_PATH = CONFIG_DIR / "pipeline.json"
+SQLITE_BUSY_TIMEOUT_MS = int(os.getenv("SQLITE_BUSY_TIMEOUT_MS", "30000"))
+SQLITE_ENABLE_WAL = os.getenv("SQLITE_ENABLE_WAL", "true").lower() in {"1", "true", "yes", "on"}
 
-OPENROUTER_MODEL_ID = os.getenv("OPENROUTER_MODEL_ID", "openai/gpt-oss-120b:free")
-OPENROUTER_MODEL_NAME = os.getenv("OPENROUTER_MODEL_NAME", "gpt-oss-120b (free)")
+OPENROUTER_MODEL_ID = os.getenv("OPENROUTER_MODEL_ID", "google/gemma-4-31b-it:free")
+OPENROUTER_MODEL_NAME = os.getenv("OPENROUTER_MODEL_NAME", "gemma-4-31b-it (free)")
 OPENROUTER_MODEL_CONTEXT_WINDOW = os.getenv("OPENROUTER_MODEL_CONTEXT_WINDOW", "131K")
+OPENROUTER_FALLBACK_MODEL_ID = os.getenv("OPENROUTER_FALLBACK_MODEL_ID", "openai/gpt-oss-120b:free")
+OPENROUTER_FALLBACK_MODEL_NAME = os.getenv("OPENROUTER_FALLBACK_MODEL_NAME", "gpt-oss-120b (free)")
 
 DEFAULT_PIPELINE_SETTINGS = {
     "pipeline": {
@@ -67,10 +71,20 @@ DEFAULT_PIPELINE_SETTINGS = {
             "name": OPENROUTER_MODEL_NAME,
             "provider": "OpenRouter",
             "model_id": f"openrouter/{OPENROUTER_MODEL_ID}",
-            "parameters": "117B MoE",
+            "parameters": "31B",
             "context_window": OPENROUTER_MODEL_CONTEXT_WINDOW,
             "env_keys": ["OPENROUTER_API_KEY"],
         },
+        "fallbacks": [
+            {
+                "name": OPENROUTER_FALLBACK_MODEL_NAME,
+                "provider": "OpenRouter",
+                "model_id": f"openrouter/{OPENROUTER_FALLBACK_MODEL_ID}",
+                "parameters": "120B",
+                "context_window": "131K",
+                "env_keys": ["OPENROUTER_API_KEY"],
+            }
+        ],
     },
     "dashboard": {
         "social_post_limit": 5,

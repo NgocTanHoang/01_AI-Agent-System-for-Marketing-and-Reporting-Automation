@@ -48,15 +48,15 @@ function ChartPanel({ chart }) {
   }
 
   return (
-    <div className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
-      <div className="mb-5 flex items-start justify-between gap-4">
+    <div className="chart-card">
+      <div className="chart-card-head">
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Chart</p>
-          <h3 className="mt-2 text-lg font-semibold text-white">{chart.title}</h3>
+          <p>Biểu đồ</p>
+          <h3>{chart.title}</h3>
         </div>
-        <span className="rounded-full border border-white/10 bg-[#0f1220] px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-slate-400">{chart.chart_type}</span>
+        <span className="chart-type">{chart.chart_type}</span>
       </div>
-      <div className="h-[320px] rounded-2xl border border-white/10 bg-[#0f1220] p-4">
+      <div className="chart-surface">
         <Component
           data={data}
           options={{
@@ -68,7 +68,7 @@ function ChartPanel({ chart }) {
             },
             plugins: {
               legend: {
-                labels: { color: "#cbd5e1", boxWidth: 14, boxHeight: 14 },
+                labels: { color: "#94a3b8", boxWidth: 12, boxHeight: 12 },
               },
               tooltip: {
                 backgroundColor: "rgba(15, 18, 32, 0.96)",

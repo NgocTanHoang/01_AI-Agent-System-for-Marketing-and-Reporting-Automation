@@ -56,6 +56,7 @@ class DashboardData(BaseModel):
     insights: list[str]
     recommendations: list[Recommendation]
     last_run: dict[str, Any]
+    route_trace: dict[str, Any] = Field(default_factory=dict)
 
 
 class AgentLogEntry(BaseModel):
@@ -68,6 +69,7 @@ class AgentLogEntry(BaseModel):
 
 class PipelineRunRequest(BaseModel):
     force: bool = False
+    user_query: str | None = None
 
 
 class PipelineRunResponse(BaseModel):
@@ -85,6 +87,7 @@ class PipelineState(BaseModel):
     dashboard_path: str | None = None
     error: str | None = None
     agent_status: list[AgentStatus] = Field(default_factory=list)
+    route_trace: dict[str, Any] = Field(default_factory=dict)
 
 
 class ReportRecord(BaseModel):

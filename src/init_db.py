@@ -228,6 +228,17 @@ def init_db(db_path: str = DB_PATH) -> None:
         cursor.executemany("INSERT INTO sales                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", sales)
         cursor.executemany("INSERT INTO sales_performance    VALUES (?,?,?,?,?)",           performance)
 
+        cursor.executescript("""
+            CREATE INDEX IF NOT EXISTS idx_sales_campaign_id ON sales(campaign_id);
+            CREATE INDEX IF NOT EXISTS idx_sales_model_region ON sales(model_name, region);
+            CREATE INDEX IF NOT EXISTS idx_sales_launch_date ON sales(launch_date);
+            CREATE INDEX IF NOT EXISTS idx_campaigns_channel_roi ON marketing_campaigns(channel, roi DESC);
+            CREATE INDEX IF NOT EXISTS idx_campaigns_date_range ON marketing_campaigns(start_date, end_date);
+            CREATE INDEX IF NOT EXISTS idx_sales_performance_month_model ON sales_performance(month_period, model_name);
+            CREATE INDEX IF NOT EXISTS idx_sentiment_keyword_mentions ON social_sentiment(keyword, total_mentions DESC);
+            CREATE INDEX IF NOT EXISTS idx_competitor_model_price ON competitor_products(model_name, current_price);
+        """)
+
         conn.commit()
 
     print(

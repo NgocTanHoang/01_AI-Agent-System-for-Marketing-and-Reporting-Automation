@@ -1,4 +1,6 @@
-from fastapi.testclient import TestClient
+import asyncio
+
+import httpx
 
 import app as app_module
 from src.init_db import init_db
@@ -22,19 +24,24 @@ def build_test_service(tmp_path, monkeypatch):
     return service
 
 
+async def _request(method: str, url: str, **kwargs):
+    transport = httpx.ASGITransport(app=app_module.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        return await client.request(method, url, **kwargs)
+
+
 def test_obsidian_api_endpoints(tmp_path, monkeypatch):
     service = build_test_service(tmp_path, monkeypatch)
     result = service.run_pipeline_sync(run_id="apitest01")
 
-    client = TestClient(app_module.app)
-    health = client.get("/api/health")
-    status = client.get("/api/pipeline-status")
-    dashboard = client.get("/api/dashboard-data")
-    reports = client.get("/api/reports")
-    logs = client.get("/api/agent-logs")
-    run_history = client.get("/api/run-history")
-    status_stream = client.get("/api/stream/pipeline-status")
-    report = client.get(f"/api/report/{reports.json()['reports'][0]['id']}")
+    health = asyncio.run(_request("GET", "/api/health"))
+    status = asyncio.run(_request("GET", "/api/pipeline-status"))
+    dashboard = asyncio.run(_request("GET", "/api/dashboard-data"))
+    reports = asyncio.run(_request("GET", "/api/reports"))
+    logs = asyncio.run(_request("GET", "/api/agent-logs"))
+    run_history = asyncio.run(_request("GET", "/api/run-history"))
+    status_stream = asyncio.run(_request("GET", "/api/stream/pipeline-status"))
+    report = asyncio.run(_request("GET", f"/api/report/{reports.json()['reports'][0]['id']}"))
 
     assert health.status_code == 200
     assert status.status_code == 200
@@ -46,22 +53,22 @@ def test_obsidian_api_endpoints(tmp_path, monkeypatch):
     assert status_stream.headers["content-type"].startswith("text/event-stream")
     assert report.status_code == 200
     assert status.json()["status"] == "COMPLETED"
+    assert health.json()["status"] == "healthy"
     assert dashboard.json()["last_run"]["run_id"] == "apitest01"
     assert "kpi_cards" in dashboard.json()
     assert reports.json()["reports"][0]["filename"].endswith(".md")
     assert run_history.json()["runs"][0]["run_id"] == "apitest01"
-    assert report.json()["content"].startswith("# Obsidian Intelligence Report")
+    assert report.json()["content"].startswith("# Báo cáo Obsidian Marketing Intelligence")
     assert "### SWOT" in report.json()["content"]
-    assert "- Expected impact:" in report.json()["content"]
+    assert "- Tác động kỳ vọng:" in report.json()["content"]
     assert result["status"] == "COMPLETED"
 
 
 def test_run_pipeline_endpoint_returns_queued(tmp_path, monkeypatch):
     service = build_test_service(tmp_path, monkeypatch)
-    monkeypatch.setattr(service, "run_pipeline_async", lambda: {"run_id": "queued001", "status": "queued"})
+    monkeypatch.setattr(service, "run_pipeline_async", lambda user_query=None: {"run_id": "queued001", "status": "queued"})
 
-    client = TestClient(app_module.app)
-    response = client.post("/api/run-pipeline", json={"force": False})
+    response = asyncio.run(_request("POST", "/api/run-pipeline", json={"force": False}))
 
     assert response.status_code == 202
     assert response.json()["run_id"] == "queued001"
