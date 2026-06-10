@@ -41,6 +41,12 @@ function ChartPanel({ chart }) {
     return null
   }
 
+  const formatTickLabel = (value, index) => {
+    const label = chart?.labels?.[index] ?? value
+    const normalized = String(label)
+    return normalized.length > 15 ? `${normalized.slice(0, 15)}...` : normalized
+  }
+
   const Component = CHART_COMPONENTS[chart.chart_type] || CHART_COMPONENTS.bar
   const data = {
     labels: chart.labels,
@@ -56,15 +62,20 @@ function ChartPanel({ chart }) {
         </div>
         <span className="chart-type">{chart.chart_type}</span>
       </div>
-      <div className="chart-surface">
-        <Component
-          data={data}
-          options={{
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: {
-              mode: "index",
-              intersect: false,
+	      <div className="chart-surface">
+	        <Component
+	          data={data}
+	          options={{
+	            responsive: true,
+	            maintainAspectRatio: false,
+            layout: {
+              padding: {
+                bottom: 20,
+              },
+            },
+	            interaction: {
+	              mode: "index",
+	              intersect: false,
             },
             plugins: {
               legend: {
@@ -79,13 +90,21 @@ function ChartPanel({ chart }) {
                 padding: 12,
               },
             },
-            scales:
-              chart.chart_type === "radar" || chart.chart_type === "doughnut"
-                ? undefined
-                : {
-                    x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.08)" } },
-                    y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.08)" } },
-                  },
+	            scales:
+	              chart.chart_type === "radar" || chart.chart_type === "doughnut"
+	                ? undefined
+	                : {
+	                    x: {
+                        ticks: {
+                          color: "#94a3b8",
+                          minRotation: 45,
+                          maxRotation: 45,
+                          callback: formatTickLabel,
+                        },
+                        grid: { color: "rgba(148,163,184,0.08)" },
+                      },
+	                    y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.08)" } },
+	                  },
           }}
         />
       </div>

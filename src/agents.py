@@ -167,7 +167,7 @@ class MarketingAgents:
             tools=self._tools_search(),
             llm=self.llm,
             allow_delegation=False,
-            verbose=True,
+            verbose=False,
         )
 
     def content_strategist(self) -> Agent:
@@ -205,7 +205,7 @@ class MarketingAgents:
             tools=self._tools_content(),
             llm=self.llm,
             allow_delegation=False,
-            verbose=True,
+            verbose=False,
         )
 
     def creative_director(self) -> Agent:
@@ -237,7 +237,7 @@ class MarketingAgents:
             tools=self._tools_creative_director(),
             llm=self.llm,
             allow_delegation=False,
-            verbose=True,
+            verbose=False,
         )
 
     def business_reporter(self) -> Agent:
@@ -320,7 +320,7 @@ class MarketingAgents:
             tools=self._tools_reporter(),
             llm=self.llm,
             allow_delegation=False,
-            verbose=True,
+            verbose=False,
             max_iter=15,
         )
 
@@ -350,5 +350,5 @@ class MarketingAgents:
             tools=[],
             llm=self.llm,
             allow_delegation=False,
-            verbose=True,
+            verbose=False,
         )

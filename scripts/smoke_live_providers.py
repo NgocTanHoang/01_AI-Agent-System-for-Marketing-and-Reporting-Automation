@@ -13,8 +13,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.config import load_pipeline_settings
-from src.obsidian.llm import ModelRouterTool
-from src.obsidian.search import DDGSSearchTool
+from src.core.llm import ModelRouterTool
+from src.core.search import DDGSSearchTool
 
 
 def require_env(name: str) -> str:

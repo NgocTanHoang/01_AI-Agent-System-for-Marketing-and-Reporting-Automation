@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { NavLink, Outlet } from "react-router-dom"
-import { api } from "../api/api"
+import { api, buildStreamUrl } from "../api/api"
 
 const NAV_ITEMS = [
   { to: "/overview", label: "Overview", icon: "OV" },
@@ -62,19 +62,24 @@ function Layout() {
   }, [loadAll])
 
   useEffect(() => {
-    if (activeReport || reports.length === 0) {
+    if (reports.length === 0) {
+      if (activeReport) {
+        setActiveReport(null)
+      }
       return
     }
-    api.report(reports[0].id).then(setActiveReport).catch(console.error)
-  }, [reports, activeReport])
+    if (!activeReport || !reports.some((report) => report.id === activeReport.id) || activeReport.id !== reports[0].id) {
+      api.report(reports[0].id).then(setActiveReport).catch(console.error)
+    }
+  }, [reports, activeReport, setActiveReport])
 
   useEffect(() => {
     if (!status || status.status !== "RUNNING") {
       return undefined
     }
 
-    const statusSource = new EventSource("/api/stream/pipeline-status")
-    const logsSource = new EventSource(`/api/stream/agent-logs${runId ? `?run_id=${encodeURIComponent(runId)}` : ""}`)
+    const statusSource = new EventSource(buildStreamUrl("/api/stream/pipeline-status"))
+    const logsSource = new EventSource(buildStreamUrl(`/api/stream/agent-logs${runId ? `?run_id=${encodeURIComponent(runId)}` : ""}`))
 
     statusSource.onmessage = (event) => {
       const payload = JSON.parse(event.data)
@@ -139,7 +144,7 @@ function Layout() {
       <div className="mx-auto flex min-h-screen max-w-[1600px]">
         <aside className="hidden w-80 border-r border-white/10 bg-white/5 p-6 backdrop-blur-xl lg:block">
           <div className="mb-10 rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900/70 to-slate-950/70 p-5 shadow-[0_0_40px_rgba(37,99,235,0.12)]">
-            <p className="font-headline text-3xl font-bold text-white">Obsidian Intelligence</p>
+            <p className="font-headline text-3xl font-bold text-white">AI Marketing Intelligence</p>
             <p className="mt-2 text-sm text-slate-400">AI marketing intelligence command center for KPI diagnostics, agent orchestration, and executive reporting.</p>
           </div>
 

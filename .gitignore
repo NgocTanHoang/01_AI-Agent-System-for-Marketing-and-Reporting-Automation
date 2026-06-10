@@ -30,6 +30,9 @@ frontend/dist/
 # Logs and runtime output
 logs/
 *.log
+tmp_*.json
+tmp_*.log
+uvicorn_audit_*.log
 pids/
 *.pid
 *.pid.lock
@@ -39,6 +42,7 @@ screenshots/runtime/
 
 # Runtime data
 data/processed/
+data/processed/agent_traces/
 data/chromadb/
 data/raw/*.db
 data/raw/*.sqlite

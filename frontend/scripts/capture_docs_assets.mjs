@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url"
 
 const frontendRoot = process.cwd()
 const repoRoot = path.resolve(frontendRoot, "..")
-const screenshotsDir = path.join(repoRoot, "docs", "screenshots")
+const screenshotsDir = path.join(repoRoot, "docs", "assets", "screenshots")
 const examplesDir = path.join(repoRoot, "docs", "examples")
 const baseUrl = process.env.DOCS_BASE_URL || "http://127.0.0.1:5173"
 
@@ -19,28 +19,35 @@ async function gotoAndSettle(page, route) {
   await page.waitForTimeout(1800)
 }
 
+async function screenshotIfPresent(page, selector, filePath) {
+  const locator = page.locator(selector)
+  if (await locator.count()) {
+    await locator.first().screenshot({ path: filePath })
+    return true
+  }
+  return false
+}
+
 async function captureDesktop(browser) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1200 } })
 
   await gotoAndSettle(page, "/overview")
-  await page.screenshot({ path: path.join(screenshotsDir, "overview-page.png"), fullPage: true })
-  await page.locator('[data-screen="kpi-cards"]').screenshot({ path: path.join(screenshotsDir, "kpi-cards.png") })
+  await page.screenshot({ path: path.join(screenshotsDir, "overview.png"), fullPage: true })
 
   await gotoAndSettle(page, "/analytics")
-  await page.screenshot({ path: path.join(screenshotsDir, "analytics-dashboard.png"), fullPage: true })
-  await page.locator('[data-screen="campaign-charts"]').screenshot({ path: path.join(screenshotsDir, "campaign-performance-charts.png") })
-  await page.locator('[data-screen="product-charts"]').screenshot({ path: path.join(screenshotsDir, "product-performance-charts.png") })
+  await page.screenshot({ path: path.join(screenshotsDir, "analytics.png"), fullPage: true })
 
   await gotoAndSettle(page, "/research")
-  await page.locator('[data-screen="recommendations"]').screenshot({ path: path.join(screenshotsDir, "ai-recommendations.png") })
-  await page.locator('[data-screen="market-signals"]').screenshot({ path: path.join(screenshotsDir, "research-market-signals.png") })
+  await page.screenshot({ path: path.join(screenshotsDir, "research.png"), fullPage: true })
 
   await gotoAndSettle(page, "/agents")
-  await page.screenshot({ path: path.join(screenshotsDir, "agent-orchestration-run-timeline.png"), fullPage: true })
+  await page.screenshot({ path: path.join(screenshotsDir, "agents.png"), fullPage: true })
 
   await gotoAndSettle(page, "/reports")
-  await page.screenshot({ path: path.join(screenshotsDir, "reports-page.png"), fullPage: true })
-  await page.locator('[data-screen="report-preview"]').screenshot({ path: path.join(screenshotsDir, "executive-report-preview.png") })
+  await page.screenshot({ path: path.join(screenshotsDir, "reports.png"), fullPage: true })
+  if (!(await screenshotIfPresent(page, '[data-screen="report-preview"]', path.join(screenshotsDir, "report-preview.png")))) {
+    await page.screenshot({ path: path.join(screenshotsDir, "report-preview.png"), fullPage: true })
+  }
 
   await page.close()
 }

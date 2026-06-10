@@ -12,6 +12,7 @@ Architecture:
 import os
 import hashlib
 import logging
+import re
 from pathlib import Path
 from typing import Any, List, Optional
 
@@ -19,6 +20,66 @@ import chromadb
 from chromadb.utils import embedding_functions
 
 logger = logging.getLogger("vector_db")
+
+
+CHANNEL_KEYWORDS = {
+    "tiktok": "TikTok",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "youtube": "YouTube",
+    "threads": "Threads",
+    "x ": "X",
+    "twitter": "X",
+}
+
+PRODUCT_LINE_KEYWORDS = {
+    "find x": "Find X",
+    "reno": "Reno",
+    "galaxy s": "Galaxy S",
+    "galaxy a": "Galaxy A",
+    "galaxy z": "Galaxy Z",
+    "iphone": "iPhone",
+    "pixel": "Pixel",
+    "redmi": "Redmi",
+    "poco": "POCO",
+    "mi ": "Mi",
+    "x200": "Vivo X",
+    "v50": "Vivo V",
+    "nothing": "Nothing Phone",
+    "phone 3a": "Nothing Phone",
+    "phone 4": "Nothing Phone",
+}
+
+TONE_OF_VOICE_KEYWORDS = {
+    "đẳng cấp": "premium",
+    "cao cấp": "premium",
+    "sang trọng": "premium",
+    "luxury": "premium",
+    "gen z": "youthful",
+    "trẻ trung": "youthful",
+    "bắt trend": "youthful",
+    "creator": "creator",
+    "sáng tạo": "creator",
+    "video": "creator",
+    "doanh nhân": "professional",
+    "chuyên gia": "professional",
+    "hiệu suất": "professional",
+    "thực tế": "practical",
+    "giá trị": "practical",
+    "bền bỉ": "practical",
+}
+
+
+def _normalize_text(value: str) -> str:
+    return re.sub(r"\s+", " ", value.lower()).strip()
+
+
+def _detect_primary_tag(text: str, mapping: dict[str, str], default: str = "general") -> str:
+    normalized = _normalize_text(text)
+    for keyword, label in mapping.items():
+        if keyword in normalized:
+            return label
+    return default
 
 
 def get_vector_collection_counts(db_path: Optional[str] = None) -> dict[str, int | None]:
@@ -71,6 +132,18 @@ class BrandKnowledgeDB:
             name="brand_knowledge",
             embedding_function=self._embedding_fn,
         )
+
+    @staticmethod
+    def _build_chunk_metadata(source_file: str, chunk: str, chunk_index: int, total_chunks: int) -> dict[str, Any]:
+        searchable_text = f"{source_file}\n{chunk}"
+        return {
+            "source_file": source_file,
+            "chunk_index": chunk_index,
+            "total_chunks": total_chunks,
+            "channel": _detect_primary_tag(searchable_text, CHANNEL_KEYWORDS),
+            "product_line": _detect_primary_tag(searchable_text, PRODUCT_LINE_KEYWORDS),
+            "tone_of_voice": _detect_primary_tag(searchable_text, TONE_OF_VOICE_KEYWORDS),
+        }
 
     # --- Chunking ---
 
@@ -133,11 +206,7 @@ class BrandKnowledgeDB:
                     ).hexdigest()[:12]
                     doc_id = f"{fpath.stem}_{i}_{chunk_hash}"
                     ids.append(doc_id)
-                    metadatas.append({
-                        "source_file": fpath.name,
-                        "chunk_index": i,
-                        "total_chunks": len(chunks),
-                    })
+                    metadatas.append(self._build_chunk_metadata(fpath.name, chunk, i, len(chunks)))
 
                 # Kiểm tra xem đã index chưa (skip nếu không force)
                 if not force_reindex:
@@ -164,7 +233,13 @@ class BrandKnowledgeDB:
 
     # --- Querying ---
 
-    def search(self, query: str, n_results: int = 5) -> str:
+    def search(
+        self,
+        query: str,
+        n_results: int = 3,
+        score_threshold: float = 0.45,
+        where: dict[str, Any] | None = None,
+    ) -> str:
         """
         Semantic search trong brand knowledge base.
         Trả về formatted string để Agent đọc được.
@@ -172,11 +247,17 @@ class BrandKnowledgeDB:
         if self._collection.count() == 0:
             return "⚠️ Brand Knowledge Base chưa được khởi tạo. Không có dữ liệu để tìm kiếm."
 
-        n = min(n_results, self._collection.count())
-        results = self._collection.query(
-            query_texts=[query],
-            n_results=n,
-        )
+        n = min(n_results, self._collection.count(), 3)
+        query_kwargs: dict[str, Any] = {
+            "query_texts": [query],
+            "n_results": n,
+        }
+        if where:
+            if len(where) == 1:
+                query_kwargs["where"] = where
+            else:
+                query_kwargs["where"] = {"$and": [{key: value} for key, value in where.items()]}
+        results = self._collection.query(**query_kwargs)
 
         if not results or not results["documents"] or not results["documents"][0]:
             return f"Không tìm thấy nội dung liên quan đến: '{query}'"
@@ -186,11 +267,20 @@ class BrandKnowledgeDB:
         metas = results["metadatas"][0] if results.get("metadatas") else [{}] * len(docs)
         distances = results["distances"][0] if results.get("distances") else [0.0] * len(docs)
 
-        for i, (doc, meta, dist) in enumerate(zip(docs, metas, distances)):
+        kept = []
+        for doc, meta, dist in zip(docs, metas, distances):
             source = meta.get("source_file", "unknown")
             relevance = round(1.0 - dist, 3) if dist < 1 else round(1.0 / (1 + dist), 3)
+            if relevance < score_threshold:
+                continue
+            kept.append((doc, source, relevance))
+
+        if not kept:
+            return f"Không tìm thấy evidence đủ liên quan đến: '{query}'"
+
+        for i, (doc, source, relevance) in enumerate(kept, start=1):
             formatted_chunks.append(
-                f"--- Kết quả #{i+1} (Nguồn: {source}, Relevance: {relevance}) ---\n{doc}"
+                f"--- Kết quả #{i} (Nguồn: {source}, Relevance: {relevance}) ---\n{doc}"
             )
 
         return "\n\n".join(formatted_chunks)

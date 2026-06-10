@@ -1,8 +1,9 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import os
 import asyncio
 import json
+import importlib.util
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,15 +11,15 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from src.config import DATABASE_PATH, PROCESSED_DATA_DIR, get_runtime_model_info, load_pipeline_settings
 from src.init_db import init_db
-from src.obsidian.pipeline import ObsidianPipelineService
-from src.obsidian.repository import DatabaseTool
-from src.obsidian.schemas import HealthPayload, PipelineRunRequest, PipelineRunResponse
+from src.core.pipeline import CorePipelineService
+from src.core.repository import DatabaseTool
+from src.core.schemas import HealthPayload, PipelineRunRequest, PipelineRunResponse
 from src.vector_db import get_vector_collection_counts
 
 
 SETTINGS = load_pipeline_settings()
 REPOSITORY = DatabaseTool()
-PIPELINE = ObsidianPipelineService(repository=REPOSITORY)
+PIPELINE = CorePipelineService(repository=REPOSITORY)
 
 
 def _ensure_database_ready() -> None:
@@ -28,7 +29,7 @@ def _ensure_database_ready() -> None:
 
 _ensure_database_ready()
 
-app = FastAPI(title="Obsidian Intelligence System")
+app = FastAPI(title="AI Marketing Intelligence System")
 
 cors_origins = [origin.strip() for origin in os.getenv("CORS_ALLOW_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000").split(",") if origin.strip()]
 app.add_middleware(
@@ -43,7 +44,8 @@ app.add_middleware(
 @app.get("/")
 async def root() -> dict[str, str]:
     return {
-        "name": "Obsidian Intelligence System",
+        "name": "AI Marketing Intelligence System",
+        "product": "AI Marketing Intelligence System",
         "status": "online",
         "docs_hint": "Use the /api/* endpoints from the dashboard.",
     }
@@ -60,7 +62,7 @@ async def get_health() -> JSONResponse:
     payload = {
         "status": "healthy",
         "database_exists": DATABASE_PATH.exists(),
-        "processed_reports": len(list(PROCESSED_DATA_DIR.glob("Obsidian_Intelligence_Report_*.md"))),
+        "processed_reports": len(REPOSITORY.list_reports()),
         "latest_report": REPOSITORY.latest_report_name(),
         "pipeline_status": PIPELINE.get_status().status,
         "llm_credentials_available": {
@@ -71,6 +73,10 @@ async def get_health() -> JSONResponse:
         "checks": {
             "database_exists": DATABASE_PATH.exists(),
             "schema_valid": not schema_errors,
+        },
+        "dependencies": {
+            "tabulate_installed": importlib.util.find_spec("tabulate") is not None,
+            "sentence_transformers_installed": importlib.util.find_spec("sentence_transformers") is not None,
         },
         "sqlite": sqlite_status,
         "vector_db": vector_counts,
@@ -151,8 +157,15 @@ def _sse_frame(payload: dict) -> str:
 @app.get("/api/stream/pipeline-status")
 async def stream_pipeline_status() -> StreamingResponse:
     async def event_stream():
-        for _ in range(15):
-            yield _sse_frame(PIPELINE.get_status().model_dump(mode="json"))
+        last_payload = None
+        while True:
+            payload = PIPELINE.get_status().model_dump(mode="json")
+            serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+            if serialized != last_payload or payload.get("status") in {"COMPLETED", "FAILED"}:
+                yield _sse_frame(payload)
+                last_payload = serialized
+            if payload.get("status") in {"COMPLETED", "FAILED"}:
+                break
             await asyncio.sleep(2)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
@@ -161,8 +174,16 @@ async def stream_pipeline_status() -> StreamingResponse:
 @app.get("/api/stream/agent-logs")
 async def stream_agent_logs(run_id: str | None = None) -> StreamingResponse:
     async def event_stream():
-        for _ in range(15):
-            yield _sse_frame({"logs": PIPELINE.get_agent_logs(run_id=run_id)})
+        last_payload = None
+        while True:
+            payload = {"logs": PIPELINE.get_agent_logs(run_id=run_id)}
+            serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+            if serialized != last_payload:
+                yield _sse_frame(payload)
+                last_payload = serialized
+            state = PIPELINE.get_status().model_dump(mode="json")
+            if run_id and state.get("run_id") == run_id and state.get("status") in {"COMPLETED", "FAILED"}:
+                break
             await asyncio.sleep(2)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
@@ -189,3 +210,4 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=8000)
+

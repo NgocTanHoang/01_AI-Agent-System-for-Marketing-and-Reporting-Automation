@@ -16,6 +16,7 @@ function Agents() {
   const { dashboard, logs, status, runHistory } = useOutletContext()
   const agents = dashboard?.agent_status || status?.agent_status || []
   const isLive = status?.status === "RUNNING"
+  const routeTrace = dashboard?.route_trace || status?.route_trace || {}
 
   return (
     <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
@@ -61,6 +62,24 @@ function Agents() {
                 <p className="mt-1 text-sm text-slate-400">Completed: {formatDate(run.completed_at)}</p>
               </div>
             ))}
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl" data-screen="route-trace">
+          <h2 className="font-headline text-2xl font-bold text-white">Route Trace</h2>
+          <div className="mt-5 space-y-3 text-sm text-slate-300">
+            <div className="rounded-2xl border border-white/10 bg-[#0f1220] p-4">
+              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Selected route</p>
+              <p className="mt-2 font-semibold text-white">{routeTrace.route || "Not available"}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-[#0f1220] p-4">
+              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">SQL evidence</p>
+              <pre className="mt-2 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-300">{routeTrace.sql_evidence || routeTrace.sql_query || "No SQL evidence captured for this run."}</pre>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-[#0f1220] p-4">
+              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Vector evidence</p>
+              <pre className="mt-2 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-300">{routeTrace.vector_evidence || "No vector evidence captured for this run."}</pre>
+            </div>
           </div>
         </div>
 

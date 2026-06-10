@@ -1,366 +1,390 @@
-# Obsidian Intelligence System
+# AI Marketing Intelligence Dashboard
 
-## Overview
+AI Marketing Intelligence Dashboard is a demo-ready full-stack application that turns structured marketing data into executive-facing KPI views, multi-agent insight summaries, strategic recommendations, and persisted report artifacts.
 
-Obsidian Intelligence is a production-style AI marketing intelligence MVP that combines deterministic KPI computation, multi-agent analysis, market-signal research, and executive report generation.
+The project is designed for GitHub and CV presentation:
 
-The project is designed for three use cases:
+- deterministic KPI computation from a SQLite marketing dataset
+- safe SQL evidence and optional vector evidence for agent reasoning
+- mock mode for reproducible local demos without API keys
+- live-provider mode for NVIDIA NIM / OpenRouter backed runs
+- React dashboard with Overview, Analytics, Agents, Research, and Reports pages
+- persistent report and dashboard artifacts for every successful pipeline run
 
-- **portfolio showcase** for AI systems, product engineering, and production readiness
-- **deployable internal demo** that runs in mock mode without provider keys
-- **pilot-style intelligence workflow** that can switch to live NVIDIA NIM / OpenRouter execution
+## Executive Summary
 
-Core value:
+The system combines three ideas:
 
-- transform raw sales, campaign, sentiment, and portfolio data into an executive-ready intelligence workflow
-- preserve deterministic business metrics while using agents for narrative synthesis and strategy generation
-- expose the full workflow through a modern dashboard, persisted artifacts, Docker, and smoke-testable scripts
+1. deterministic analytics for business-critical numbers such as revenue, profit, ROAS, ROI, conversion rate, CPA, AOV, campaign rankings, and product rankings
+2. guarded AI orchestration for retrieval routing, multi-agent synthesis, and executive narrative generation
+3. a polished dashboard surface for demoing pipeline output, run telemetry, charts, recommendations, logs, and report previews
+
+The result is a portfolio-grade AI/data engineering project that demonstrates backend orchestration, data safety, persistence, and frontend productization in one repo.
 
 ## Key Features
 
-- AI multi-agent orchestration for analytics, research, strategy, synthesis, and reporting
-- deterministic KPI engine for revenue, profit, ROAS, ROI, conversion rate, and supporting charts
-- live market research with DDGS when enabled
-- strategic recommendation generation with audience, channel, budget, KPI target, risk, confidence, and action items
-- interactive dashboard with KPI cards, charts, run history, market signals, and rendered reports
-- executive report generation with SWOT, strategic insights, and next actions
-- model routing and fallback across NVIDIA NIM, OpenRouter, and deterministic mock mode
-- Docker support with healthcheck, mounted data/logs, and restart policy
-- mock mode and live mode for development, demos, and provider-backed runs
+- FastAPI backend with health, pipeline, dashboard, report, run-history, and SSE endpoints
+- deterministic KPI engine grounded in SQLite data
+- SQL guardrails that only allow read-only `SELECT` access
+- optional vector retrieval over brand knowledge in ChromaDB
+- multi-agent insight generation for analytics, research, campaign performance, product strategy, and synthesis
+- deterministic executive report export for every successful run
+- persisted dashboard JSON, report markdown, run metadata, route trace, and agent logs
+- React/Vite dashboard with stable demo pages and report preview
+- mock mode that completes without external API keys
+- smoke-testable local workflow and Docker packaging
 
-## Screenshots
+## Architecture Overview
 
-### Overview
+High-level runtime flow:
 
-![Overview dashboard](docs/screenshots/overview-page.png)
+```mermaid
+flowchart LR
+    UI["React Dashboard"] --> API["FastAPI API"]
+    API --> PIPE["ObsidianPipelineService"]
+    PIPE --> DB["DatabaseTool"]
+    DB --> SQLITE[(marketing_intelligence.db)]
+    PIPE --> KPI["MetricsTool"]
+    PIPE --> ROUTER["MarketingRouterAgent"]
+    ROUTER --> SQL["Safe SQL evidence"]
+    ROUTER --> VECTOR["BrandKnowledgeDB / ChromaDB"]
+    PIPE --> AGENTS["Multi-agent reasoning"]
+    AGENTS --> MODELS["NVIDIA NIM / OpenRouter / mock"]
+    PIPE --> REPORT["ReportExportTool"]
+    PIPE --> MEMORY[(memory.db)]
+    PIPE --> ARTIFACTS["data/processed/"]
+```
 
-### Analytics
+Primary source files:
 
-![Analytics dashboard](docs/screenshots/analytics-dashboard.png)
+- backend entrypoint: `app.py`
+- CLI/runtime entrypoint: `main.py`
+- pipeline orchestration: `src/obsidian/pipeline.py`
+- deterministic metrics: `src/obsidian/metrics.py`
+- persistence: `src/obsidian/repository.py`
+- report export: `src/obsidian/reporting.py`
+- SQL/vector routing: `src/obsidian/router_agent.py`
+- frontend app shell: `frontend/src/layout/Layout.jsx`
 
-### Recommendations
-
-![AI recommendations](docs/screenshots/ai-recommendations.png)
-
-### Agent Runs
-
-![Agent orchestration and run timeline](docs/screenshots/agent-orchestration-run-timeline.png)
-
-### Reports
-
-![Executive report preview](docs/screenshots/reports-page.png)
-
-Additional UI captures are available under `docs/screenshots/`.
-
-## Architecture
-
-A full architecture document is available at [docs/architecture.md](docs/architecture.md).
-
-High-level structure:
-
-- **backend**: FastAPI API, health endpoints, run endpoints, report endpoints, and SSE streams
-- **frontend**: React + Vite dashboard for analytics, recommendations, run history, and report preview
-- **agents**: six focused agents for analytics, research, campaign performance, product strategy, synthesis, and reporting
-- **tools**: deterministic KPI, repository, search, routing, and report-export tooling
-- **orchestrator**: `ObsidianPipelineService` controls run lifecycle, state restoration, and artifact persistence
-- **model router**: NVIDIA NIM primary path, OpenRouter fallback path, deterministic mock mode
-- **reporting engine**: deterministic markdown exporter with contract checks and executive structure
-
-## Multi-Agent System
-
-The system uses six agents with fixed responsibilities:
-
-1. **Data Analyst Agent**
-   - summarizes deterministic business metrics
-   - highlights revenue, unit, profit, and efficiency outcomes
-
-2. **Market Research Agent**
-   - retrieves and summarizes live market signals through DDGS when enabled
-   - degrades gracefully in mock mode or search-failure scenarios
-
-3. **Campaign Performance Agent**
-   - evaluates ROI discipline, budget efficiency, and underperforming campaigns
-
-4. **Product Strategy Agent**
-   - identifies hero SKUs, remediation SKUs, and portfolio allocation actions
-
-5. **Insight Synthesizer Agent**
-   - merges KPI, campaign, product, and market context into a concise strategic view
-
-6. **Report Writer Agent**
-   - defaults to deterministic report export for stable, portfolio-grade output
-   - can be switched to LLM-backed report writing if desired
-
-Workflow summary:
-
-1. load DB snapshot
-2. compute deterministic KPIs
-3. retrieve market signals
-4. run agents in sequence
-5. generate recommendations
-6. export dashboard and report artifacts
-7. surface results in API, SSE, and dashboard UI
-
-## Tooling Layer
-
-- **DatabaseTool**
-  - validates the SQLite schema
-  - loads snapshot data
-  - persists dashboard JSON, agent logs, and markdown reports
-
-- **MetricsTool**
-  - computes deterministic business KPIs
-  - ensures the LLM never invents core numeric results
-
-- **DDGSSearchTool**
-  - retrieves external market signals
-  - falls back safely when retrieval is unavailable
-
-- **ModelRouterTool**
-  - routes requests across NVIDIA NIM, OpenRouter, and deterministic mock mode
-  - preserves a stable response contract
-
-- **ReportExportTool**
-  - enforces executive report structure
-  - adds SWOT, confidence, strategic recommendations, and next actions
-
-- **ChartDataBuilderTool equivalent**
-  - chart payloads are built from deterministic KPI output inside the pipeline service
-
-## Dashboard & Analytics
-
-The dashboard is organized into five views:
-
-- **Overview**
-  - KPI cards
-  - strategic highlights
-  - priority recommendation
-  - latest report preview
-  - recent run history
-
-- **Analytics**
-  - revenue, campaign, product, and channel charts
-  - deterministic visual diagnostics for executive review
-
-- **Agent Runs**
-  - per-agent summary cards
-  - persisted run timeline
-  - execution log stream
-
-- **Market Signals**
-  - market-signal snapshot
-  - recommendation engine output
-
-- **Reports**
-  - report list
-  - rendered executive markdown preview
-
-## Reports
-
-Generated reports include:
-
-- executive summary
-- data sources
-- campaign performance overview
-- product performance analysis
-- market and technology signals
-- key chart interpretation
-- strategic insights
-- SWOT
-- recommended campaigns
-- product focus plan
-- risks and limitations
-- next actions
-- DDGS source notes when live research is enabled
-
-Sample artifacts are committed under `docs/examples/`:
-
-- [Sample markdown report](docs/examples/obsidian_intelligence_report_sample.md)
-- [Sample HTML report preview](docs/examples/obsidian_intelligence_report_sample.html)
-- [Sample PDF report preview](docs/examples/obsidian_intelligence_report_sample.pdf)
-- [Dashboard snapshot JSON](docs/examples/dashboard_snapshot.json)
+For a deeper code-aligned architecture walkthrough, see [docs/architecture.md](docs/architecture.md) and [docs/system_documentation.md](docs/system_documentation.md).
 
 ## Tech Stack
 
+### Backend
+
+- Python 3.11
 - FastAPI
-- React
-- Vite
-- Chart.js
-- CrewAI-style agent orchestration pattern
-- NVIDIA NIM
-- OpenRouter
+- Uvicorn
+- Pydantic
 - SQLite
-- ChromaDB dependency path available in the environment
-- Docker
-- Playwright for documentation screenshots
+- OpenAI-compatible client
+- DDGS
+- ChromaDB
 
-## Quick Start
+### Frontend
 
-### Requirements
+- React 19
+- Vite 8
+- React Router
+- Chart.js
+- react-chartjs-2
+- TailwindCSS
 
-- Python 3.11+
-- Node.js 20+
-- npm
-- Docker Desktop or Docker Engine for container runs
+### Tooling
 
-### PowerShell
+- pytest
+- Playwright
+- Docker Compose
 
-#### Setup
+## Repository Structure
 
-```powershell
-.\scripts\setup.ps1
+```text
+.
+|-- app.py
+|-- main.py
+|-- config/
+|-- data/
+|   |-- raw/marketing_intelligence.db
+|   |-- memory.db
+|   |-- chromadb/
+|   `-- processed/
+|-- docs/
+|   |-- architecture.md
+|   |-- system_documentation.md
+|   `-- assets/screenshots/
+|-- frontend/
+|-- infra/
+|   `-- docker/
+|-- scripts/
+|-- src/
+|   |-- config.py
+|   |-- init_db.py
+|   |-- memory.py
+|   |-- tools.py
+|   |-- vector_db.py
+|   `-- obsidian/
+`-- tests/
 ```
 
-#### Dev run
+## Runtime Modes
 
-```powershell
-.\scripts\dev.ps1
+### Mock Mode
+
+Recommended for local demos and CI-style verification.
+
+- no external model key required
+- deterministic fallback responses
+- DDGS can be disabled
+- pipeline still persists report, dashboard, and logs
+
+Typical settings:
+
+```env
+ENABLE_MOCK_LLM=true
+DDGS_ENABLED=false
+MODEL_PROVIDER=auto
 ```
 
-#### Smoke test
+### Live Provider Mode
 
-```powershell
-.\scripts\smoke.ps1
-```
+Use this when you want real provider-backed reasoning.
 
-#### Docker
+- NVIDIA NIM is the primary OpenAI-compatible path
+- OpenRouter is the backup/fallback chain
+- DDGS can be enabled for external market signals
+- API keys are required
 
-```powershell
-docker compose -f infra/docker/docker-compose.yml up --build
-```
+Typical settings:
 
-### bash
-
-#### Setup
-
-```bash
-./scripts/setup.sh
-```
-
-#### Dev run
-
-```bash
-./scripts/dev.sh
-```
-
-#### Smoke test
-
-```bash
-./scripts/smoke.sh
-```
-
-#### Docker
-
-```bash
-docker compose -f infra/docker/docker-compose.yml up --build
+```env
+ENABLE_MOCK_LLM=false
+DDGS_ENABLED=true
+MODEL_PROVIDER=auto
+NVIDIA_API_KEY=...
+OPENROUTER_API_KEY=...
 ```
 
 ## Environment Variables
 
-### Mock mode default
-
-Use mock mode when you want a full local demo without provider keys.
-
-```env
-ENABLE_MOCK_LLM=true
-ENABLE_LLM_REPORT_WRITER=false
-DDGS_ENABLED=false
-```
-
-### Live mode
-
-Use live mode when provider keys are available.
-
-```env
-ENABLE_MOCK_LLM=false
-ENABLE_LLM_REPORT_WRITER=false
-DDGS_ENABLED=true
-NVIDIA_API_KEY=
-OPENROUTER_API_KEY=
-MODEL_PROVIDER=auto
-```
-
-Environment templates:
+Templates:
 
 - `.env.example`
 - `.env.local.example`
 - `production.env.example`
 
-Recommended local workflow:
+Most important variables:
 
-- copy `.env.local.example` to `.env.local` for mock mode
-- copy `production.env.example` to `.env` or a deployment-specific secret store for live mode
+| Variable | Purpose |
+|---|---|
+| `ENABLE_MOCK_LLM` | switch between deterministic mock mode and provider-backed mode |
+| `DDGS_ENABLED` | enable or disable web research |
+| `MODEL_PROVIDER` | provider preference order |
+| `NVIDIA_API_KEY` | NVIDIA NIM credential |
+| `NVIDIA_NIM_API_KEY` | alternate NVIDIA credential name |
+| `OPENROUTER_API_KEY` | OpenRouter credential |
+| `NVIDIA_RPM_LIMIT` | rate-limit guard for NVIDIA requests |
+| `OPENROUTER_RPM_LIMIT` | rate-limit guard for OpenRouter requests |
+| `LLM_MAX_TOKENS` | max generation tokens |
+| `LLM_TIMEOUT_SECONDS` | model timeout |
+| `CORS_ALLOW_ORIGINS` | browser access policy |
+| `ENABLE_VECTOR_HEALTHCHECK` | optional ChromaDB health inspection |
 
-## Docker Deployment
+## Local Setup
 
-Primary Docker command:
+### 1. Create the Python environment
+
+PowerShell:
+
+```powershell
+.\scripts\setup.ps1
+```
+
+bash:
 
 ```bash
+./scripts/setup.sh
+```
+
+### 2. Install frontend dependencies
+
+```powershell
+cd frontend
+npm install
+```
+
+### 3. Configure mock mode or live mode
+
+For a demo-first run, start with mock mode in `.env.local`.
+
+## Run the Backend
+
+```powershell
+.\venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Backend health endpoint:
+
+```text
+http://127.0.0.1:8000/api/health
+```
+
+## Run the Frontend
+
+```powershell
+cd frontend
+npm run dev
+```
+
+Frontend URL:
+
+```text
+http://127.0.0.1:5173
+```
+
+Vite is configured to proxy `/api` requests to the FastAPI backend on port `8000`.
+
+## Docker
+
+Build and run:
+
+```powershell
 docker compose -f infra/docker/docker-compose.yml up --build
 ```
 
-Notes:
+Useful validation commands:
 
-- the compose file supports optional `.env` and `.env.local`
-- the web container exposes `http://127.0.0.1:8000`
-- `data/` and `logs/` are bind-mounted for artifact persistence
-- healthchecks are enabled
-- restart policy is enabled for the web service
-- log rotation is configured via the Docker `json-file` driver
-
-Validate Docker configuration:
-
-```bash
+```powershell
 docker compose -f infra/docker/docker-compose.yml config
 docker compose -f infra/docker/docker-compose.yml build
 ```
 
-## Testing
+## Testing and Smoke Verification
 
-Backend, frontend, smoke, and Docker verification were all part of the project hardening process.
+### Backend tests
 
-### Python
-
-```bash
-python -m compileall app.py main.py src tests
-pytest -q
-python scripts/preflight.py
-python scripts/smoke_local.py --mode mock
+```powershell
+.\venv\Scripts\python.exe -m pytest -q
 ```
 
-### Frontend
+### Bytecode/compile check
 
-```bash
+```powershell
+.\venv\Scripts\python.exe -m compileall app.py main.py src tests
+```
+
+### Frontend production build
+
+```powershell
 cd frontend
-npm run lint
 npm run build
 ```
 
-### Docker
+### Local mock smoke test
 
-```bash
-docker compose -f infra/docker/docker-compose.yml config
-docker compose -f infra/docker/docker-compose.yml build
+```powershell
+.\venv\Scripts\python.exe scripts\smoke_local.py --mode mock
 ```
 
-## Security
+The smoke test verifies:
 
-- provider secrets are not committed
-- `.env`, `.env.local`, logs, runtime DB files, processed artifacts, and `node_modules` are ignored
-- example env files contain placeholders only
-- report and dashboard examples under `docs/examples/` are generated from demo data, not from secret-bearing environments
-- if the repo ever contained historical secrets in earlier private work, rotate those keys before any public release
+- backend health
+- pipeline completion
+- dashboard payload population
+- persisted report availability
+- run-history visibility
 
-## Roadmap
+## API Overview
 
-- queue-backed worker execution for concurrent runs
-- authentication and role-based access control
-- multi-tenant workspace separation
-- richer paid-media schema for CTR, CPC, and attribution depth
-- deeper market-intelligence ranking and source scoring
-- production observability with metrics and tracing
-- deployment hardening for public-facing pilot environments
+Main endpoints:
+
+- `GET /api/health`
+- `POST /api/run-pipeline`
+- `GET /api/pipeline-status`
+- `GET /api/agent-logs`
+- `GET /api/dashboard-data`
+- `GET /api/reports`
+- `GET /api/report/{report_id}`
+- `GET /api/model-info`
+- `GET /api/run-history`
+- `GET /api/stream/pipeline-status`
+- `GET /api/stream/agent-logs`
+
+Expected successful pipeline behavior:
+
+1. `POST /api/run-pipeline` queues a run
+2. the pipeline computes deterministic KPIs from SQLite data
+3. route trace and safe SQL/vector evidence are collected
+4. multi-agent outputs and recommendations are generated
+5. a deterministic executive report is written to `data/processed/`
+6. dashboard JSON and agent logs are persisted under `data/processed/obsidian_runs/`
+7. the latest run becomes visible through `health`, `dashboard-data`, `reports`, and `run-history`
+
+## Screenshots
+
+Recommended README assets:
+
+- `docs/assets/screenshots/overview.png`
+- `docs/assets/screenshots/analytics.png`
+- `docs/assets/screenshots/agents.png`
+- `docs/assets/screenshots/reports.png`
+- `docs/assets/screenshots/report-preview.png`
+
+Current demo captures:
+
+![Overview](docs/assets/screenshots/overview.png)
+![Analytics](docs/assets/screenshots/analytics.png)
+![Agents](docs/assets/screenshots/agents.png)
+![Reports](docs/assets/screenshots/reports.png)
+![Report Preview](docs/assets/screenshots/report-preview.png)
+
+If you need to regenerate screenshots manually:
+
+1. start the backend on `127.0.0.1:8000`
+2. start the frontend on `127.0.0.1:5173`
+3. run a successful mock pipeline
+4. capture `Overview`, `Analytics`, `Agents`, `Research`, and `Reports`
+5. store the images under `docs/assets/screenshots/`
+
+## Demo Workflow
+
+The fastest reliable demo path is:
+
+1. set `ENABLE_MOCK_LLM=true`
+2. start the backend
+3. start the frontend
+4. open the dashboard
+5. click `Run Intelligence Pipeline`
+6. wait for SSE updates to reach `COMPLETED`
+7. show:
+   - Overview for KPI cards and recommendation
+   - Analytics for deterministic charts
+   - Agents for route trace and logs
+   - Research for market-signal/recommendation output
+   - Reports for persisted report preview
+
+You can also demo the chat-style entry flow from `frontend/src/App.jsx` with prompts such as:
+
+- `Analyze the highest-ROI campaign and recommend budget reallocation.`
+- `Create a concise AI marketing dashboard summary with KPI insights and recommendations.`
+- `Look up internal brand guidance and suggest messaging for a flagship campaign.`
+
+## Known Limitations
+
+- `CTR` and `CPC` are intentionally missing-by-design because the current schema does not contain click or impression data
+- mock mode uses deterministic fallback responses, so it is ideal for demos but not a substitute for live-provider evaluation
+- DDGS market research is optional and may return no result depending on network/provider conditions
+- internal module names still use `obsidian` in several paths to avoid risky refactors, but user-facing product copy has been cleaned up
+- ChromaDB retrieval depends on local vector dependencies and indexed content under `data/raw/marketing_content/`
+- the SQLite dataset is synthetic demo data, not production telemetry
+
+## CV-Oriented Project Highlights
+
+- designed and implemented a full-stack AI analytics product with deterministic and LLM-assisted layers
+- enforced SQL safety and evidence-grounded reasoning rather than allowing unrestricted model-generated queries
+- built persistent artifact handling for report generation, dashboard state, run history, and agent logs
+- supported both deterministic mock-mode demos and live-provider extensibility
+- delivered a frontend suitable for product screenshots and technical portfolio presentation
 
 ## License
 
-This repository does not currently include a license file. Add a project license before making the repository public.
+This repository includes a `LICENSE` file. Review it before publishing derivative work or redistributing the project.

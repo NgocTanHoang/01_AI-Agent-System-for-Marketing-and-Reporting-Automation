@@ -6,7 +6,7 @@ def test_worker_healthcheck_defaults_to_core_modules(monkeypatch):
 
     modules = healthcheck.get_required_modules("worker")
 
-    assert "crewai" in modules
+    assert "tabulate" in modules
     assert "sentence_transformers" not in modules
     assert "torch" not in modules
 

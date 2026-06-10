@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.11-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -6,24 +6,36 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY requirements-web.txt ./
 
 RUN pip install --upgrade pip \
-    && pip install -r requirements-web.txt
+    && pip install --no-cache-dir --default-timeout=1000 --no-deps torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir --default-timeout=1000 -r requirements-web.txt \
+    && find /usr/local/lib/python3.11/site-packages -name "*.pyc" -delete \
+    && find /usr/local/lib/python3.11/site-packages -type d -name "__pycache__" -prune -exec rm -rf {} + \
+    && rm -rf /root/.cache /tmp/*
+
+
+FROM python:3.11-slim AS runner
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
 
 COPY app.py ./
 COPY src ./src
 COPY templates ./templates
 COPY config ./config
 COPY infra/healthcheck.py ./infra/healthcheck.py
+COPY infra/docker/start_backend.py ./infra/docker/start_backend.py
 
 RUN useradd --create-home --shell /bin/bash app \
-    && mkdir -p /app/data/raw /app/data/processed /app/data/chromadb /app/logs /app/infra \
-    && chown -R app:app /app
+    && mkdir -p /app/data/raw /app/data/processed /app/data/chromadb /app/logs /app/infra /host-data/raw /host-data/processed /host-data/chromadb /host-data/logs \
+    && chown -R app:app /app/data /app/logs /app/infra /host-data
 
 USER app
 
@@ -32,4 +44,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
   CMD ["python", "infra/healthcheck.py", "--mode", "web"]
 
-CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+CMD ["python", "infra/docker/start_backend.py"]

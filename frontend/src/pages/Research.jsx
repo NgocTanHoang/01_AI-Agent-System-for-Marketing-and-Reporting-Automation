@@ -31,11 +31,17 @@ function Research() {
         <section className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl" data-screen="market-signals">
           <h2 className="font-headline text-2xl font-bold text-white">Market Signal Snapshot</h2>
           <div className="mt-6 space-y-4">
-            {signalCards.map((item) => (
-              <div key={item} className="rounded-2xl border border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-300">
-                {item}
+            {signalCards.length ? (
+              signalCards.map((item) => (
+                <div key={item} className="rounded-2xl border border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-300">
+                  {item}
+                </div>
+              ))
+            ) : (
+              <div className="rounded-2xl border border-dashed border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-400">
+                No external market signal is available for the selected run. This is expected in mock mode or when DDGS returns no result.
               </div>
-            ))}
+            )}
           </div>
           <div className="mt-5 rounded-2xl border border-blue-400/20 bg-blue-500/10 p-4 text-sm text-blue-100">
             {modelInfo?.router?.mock_mode
@@ -47,44 +53,50 @@ function Research() {
         <section className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl" data-screen="recommendations">
           <h2 className="font-headline text-2xl font-bold text-white">Recommendation Engine</h2>
           <div className="mt-6 space-y-4">
-            {(dashboard?.recommendations || []).map((item) => (
-              <div key={item.campaign_name} className="rounded-2xl border border-white/10 bg-[#0f1220] p-5">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                  <div>
-                    <p className="text-lg font-semibold text-white">{item.campaign_name}</p>
-                    <p className="mt-2 text-sm leading-7 text-slate-300">{item.rationale}</p>
+            {(dashboard?.recommendations || []).length ? (
+              (dashboard?.recommendations || []).map((item) => (
+                <div key={item.campaign_name} className="rounded-2xl border border-white/10 bg-[#0f1220] p-5">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                    <div>
+                      <p className="text-lg font-semibold text-white">{item.campaign_name}</p>
+                      <p className="mt-2 text-sm leading-7 text-slate-300">{item.rationale}</p>
+                    </div>
+                    <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs uppercase tracking-[0.18em] text-slate-300">{item.confidence_level}</span>
                   </div>
-                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs uppercase tracking-[0.18em] text-slate-300">{item.confidence_level}</span>
+                  <div className="mt-4 grid gap-3 md:grid-cols-2">
+                    <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
+                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Execution plan</p>
+                      <ul className="mt-3 space-y-2">
+                        <li>Audience: {item.target_audience}</li>
+                        <li>Product: {item.product_focus}</li>
+                        <li>Channel: {item.channel}</li>
+                        <li>Budget: {item.budget_suggestion}</li>
+                      </ul>
+                    </div>
+                    <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
+                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Expected result</p>
+                      <p className="mt-3">KPI target: {item.kpi_target}</p>
+                      <p className="mt-2">Impact: {item.expected_impact}</p>
+                      <p className="mt-2 text-rose-200">Risk: {item.risk}</p>
+                    </div>
+                  </div>
+                  {item.action_items?.length ? (
+                    <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Action items</p>
+                      <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-300">
+                        {item.action_items.map((action) => (
+                          <li key={action}>{action}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </div>
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
-                    <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Execution plan</p>
-                    <ul className="mt-3 space-y-2">
-                      <li>Audience: {item.target_audience}</li>
-                      <li>Product: {item.product_focus}</li>
-                      <li>Channel: {item.channel}</li>
-                      <li>Budget: {item.budget_suggestion}</li>
-                    </ul>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
-                    <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Expected result</p>
-                    <p className="mt-3">KPI target: {item.kpi_target}</p>
-                    <p className="mt-2">Impact: {item.expected_impact}</p>
-                    <p className="mt-2 text-rose-200">Risk: {item.risk}</p>
-                  </div>
-                </div>
-                {item.action_items?.length ? (
-                  <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Action items</p>
-                    <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-300">
-                      {item.action_items.map((action) => (
-                        <li key={action}>{action}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
+              ))
+            ) : (
+              <div className="rounded-2xl border border-dashed border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-400">
+                No recommendation has been generated yet. Run the pipeline to populate the strategy engine.
               </div>
-            ))}
+            )}
           </div>
         </section>
       </div>

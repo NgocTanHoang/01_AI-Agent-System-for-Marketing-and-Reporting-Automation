@@ -94,7 +94,7 @@ def main() -> int:
 
         if not dashboard.get("kpi_cards"):
             raise SystemExit("Dashboard smoke failed: kpi_cards is empty")
-        if not report.get("content", "").startswith("# Obsidian Intelligence Report"):
+        if not report.get("content", "").startswith("# AI Marketing Intelligence Report"):
             raise SystemExit("Report smoke failed: missing report header")
         if not run_history.get("runs"):
             raise SystemExit("Run history smoke failed: no runs returned")

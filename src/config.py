@@ -24,20 +24,39 @@ for directory in [CONFIG_DIR, DATA_DIR, RAW_DATA_DIR, PROCESSED_DATA_DIR, LOGS_D
 load_dotenv(PROJECT_ROOT / ".env")
 load_dotenv(PROJECT_ROOT / ".env.local")
 
+
+def _is_truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _resolve_database_path() -> Path:
+    configured = (os.getenv("CORE_DATABASE_URL") or "").strip()
+    if not configured:
+        return RAW_DATA_DIR / "marketing_intelligence.db"
+    if configured.startswith("sqlite:///"):
+        return Path(configured.replace("sqlite:///", "", 1))
+    if configured.startswith("sqlite://"):
+        return Path(configured.replace("sqlite://", "", 1))
+    return Path(configured)
+
 # --- APP CONFIGURATION ---
-DATABASE_PATH = RAW_DATA_DIR / "marketing_intelligence.db"
+DATABASE_PATH = _resolve_database_path()
+DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 HTTP_TIMEOUT = 30
 LLM_TIMEOUT = 600
 MAX_RETRIES = 3
 PIPELINE_CONFIG_PATH = CONFIG_DIR / "pipeline.json"
 SQLITE_BUSY_TIMEOUT_MS = int(os.getenv("SQLITE_BUSY_TIMEOUT_MS", "30000"))
-SQLITE_ENABLE_WAL = os.getenv("SQLITE_ENABLE_WAL", "true").lower() in {"1", "true", "yes", "on"}
+SQLITE_ENABLE_WAL = _is_truthy(os.getenv("SQLITE_ENABLE_WAL", "true"))
+TELEMETRY_ENABLED = _is_truthy(os.getenv("TELEMETRY_ENABLED", "true"))
 
-OPENROUTER_MODEL_ID = os.getenv("OPENROUTER_MODEL_ID", "google/gemma-4-31b-it:free")
-OPENROUTER_MODEL_NAME = os.getenv("OPENROUTER_MODEL_NAME", "gemma-4-31b-it (free)")
+OPENROUTER_MODEL_ID = os.getenv("OPENROUTER_MODEL_ID", "openai/gpt-oss-120b")
+OPENROUTER_MODEL_NAME = os.getenv("OPENROUTER_MODEL_NAME", "gpt-oss-120b")
 OPENROUTER_MODEL_CONTEXT_WINDOW = os.getenv("OPENROUTER_MODEL_CONTEXT_WINDOW", "131K")
 OPENROUTER_FALLBACK_MODEL_ID = os.getenv("OPENROUTER_FALLBACK_MODEL_ID", "openai/gpt-oss-120b:free")
 OPENROUTER_FALLBACK_MODEL_NAME = os.getenv("OPENROUTER_FALLBACK_MODEL_NAME", "gpt-oss-120b (free)")
+NVIDIA_OPENAI_MODEL_ID = os.getenv("NVIDIA_OPENAI_MODEL_ID", "openai/gpt-oss-120b")
+NVIDIA_OPENAI_MODEL_NAME = os.getenv("NVIDIA_OPENAI_MODEL_NAME", "gpt-oss-120b via NVIDIA NIM")
 
 DEFAULT_PIPELINE_SETTINGS = {
     "pipeline": {
@@ -60,10 +79,10 @@ DEFAULT_PIPELINE_SETTINGS = {
         "max_tokens": 4096,
         "timeout": LLM_TIMEOUT,
         "primary": {
-            "name": "Llama 3.3 70B",
-            "provider": "NVIDIA NIM",
-            "model_id": "nvidia_nim/meta/llama-3.3-70b-instruct",
-            "parameters": "70B",
+            "name": NVIDIA_OPENAI_MODEL_NAME,
+            "provider": "NVIDIA NIM (OpenAI-compatible)",
+            "model_id": NVIDIA_OPENAI_MODEL_ID,
+            "parameters": "120B",
             "context_window": "128K",
             "env_keys": ["NVIDIA_NIM_API_KEY", "NVIDIA_API_KEY"],
         },
@@ -117,6 +136,11 @@ def setup_logging(name: str = "ai_marketing"):
     logger.setLevel(logging.INFO)
 
     if not logger.handlers:
+        if hasattr(sys.stdout, "reconfigure"):
+            try:
+                sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
         file_handler = logging.FileHandler(LOG_FILE, encoding="utf-8")
         file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
         logger.addHandler(file_handler)
@@ -200,6 +224,7 @@ def get_runtime_model_info(settings: dict | None = None) -> dict:
             "name": backup["provider"],
             "api_connected": provider_has_credentials(backup),
         },
+        "telemetry_enabled": TELEMETRY_ENABLED,
     }
 
 

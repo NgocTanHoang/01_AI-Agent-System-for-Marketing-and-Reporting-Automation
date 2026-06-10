@@ -25,16 +25,14 @@ REQUIRED_MODULES = {
         "fastapi",
         "uvicorn",
         "markdown",
-        "litellm",
+        "openai",
         "ddgs",
     ],
     "worker": [
         "dotenv",
-        "crewai",
-        "litellm",
-        "pandas",
+        "openai",
         "ddgs",
-        "matplotlib",
+        "tabulate",
     ],
 }
 

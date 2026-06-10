@@ -39,11 +39,17 @@ function Analytics() {
           <h3 className="font-headline text-2xl font-bold text-white">Campaign and revenue diagnostics</h3>
           <span className="text-xs uppercase tracking-[0.18em] text-slate-500">Latest pipeline output</span>
         </div>
-        <div className="grid gap-6 xl:grid-cols-2">
-          {PRIMARY_CHARTS.map((key) => (
-            <ChartPanel key={key} chart={charts[key]} />
-          ))}
-        </div>
+        {Object.keys(charts).length ? (
+          <div className="grid gap-6 xl:grid-cols-2">
+            {PRIMARY_CHARTS.map((key) => (
+              <ChartPanel key={key} chart={charts[key]} />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-white/10 bg-[#0f1220] p-6 text-sm text-slate-400">
+            No persisted chart payload is available yet. Run the pipeline to generate deterministic dashboard visuals.
+          </div>
+        )}
       </section>
 
       <section data-screen="product-charts">
@@ -51,11 +57,13 @@ function Analytics() {
           <h3 className="font-headline text-2xl font-bold text-white">Product and channel intelligence</h3>
           <span className="text-xs uppercase tracking-[0.18em] text-slate-500">Portfolio view</span>
         </div>
-        <div className="grid gap-6 xl:grid-cols-2">
-          {SECONDARY_CHARTS.map((key) => (
-            <ChartPanel key={key} chart={charts[key]} />
-          ))}
-        </div>
+        {Object.keys(charts).length ? (
+          <div className="grid gap-6 xl:grid-cols-2">
+            {SECONDARY_CHARTS.map((key) => (
+              <ChartPanel key={key} chart={charts[key]} />
+            ))}
+          </div>
+        ) : null}
       </section>
     </div>
   )

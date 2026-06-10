@@ -80,13 +80,19 @@ function Overview() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-screen="kpi-cards">
-        {topCards.map((card) => (
-          <div key={card.key} className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">{card.label}</p>
-            <p className="mt-3 font-headline text-3xl font-bold text-white">{card.display_value}</p>
-            <p className={`mt-2 text-sm ${card.status === "missing" ? "text-amber-300" : "text-slate-400"}`}>{card.description}</p>
+        {topCards.length ? (
+          topCards.map((card) => (
+            <div key={card.key} className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
+              <p className="text-xs uppercase tracking-[0.2em] text-slate-400">{card.label}</p>
+              <p className="mt-3 font-headline text-3xl font-bold text-white">{card.display_value}</p>
+              <p className={`mt-2 text-sm ${card.status === "missing" ? "text-amber-300" : "text-slate-400"}`}>{card.description}</p>
+            </div>
+          ))
+        ) : (
+          <div className="rounded-3xl border border-dashed border-white/10 bg-white/5 p-5 text-sm text-slate-400">
+            No KPI snapshot is available yet. Run the pipeline to populate the executive dashboard.
           </div>
-        ))}
+        )}
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr_1fr]" data-screen="overview-details">

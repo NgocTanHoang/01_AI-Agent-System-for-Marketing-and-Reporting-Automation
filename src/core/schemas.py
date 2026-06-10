@@ -78,6 +78,15 @@ class PipelineRunResponse(BaseModel):
     message: str
 
 
+class ArtifactPayload(BaseModel):
+    type: Literal["chart", "document"]
+    title: str
+    markdown: str | None = None
+    kpi_cards: list[KPIValue] = Field(default_factory=list)
+    charts: dict[str, ChartConfig] = Field(default_factory=dict)
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
 class PipelineState(BaseModel):
     run_id: str | None = None
     status: Literal["IDLE", "RUNNING", "COMPLETED", "FAILED"] = "IDLE"
@@ -88,6 +97,8 @@ class PipelineState(BaseModel):
     error: str | None = None
     agent_status: list[AgentStatus] = Field(default_factory=list)
     route_trace: dict[str, Any] = Field(default_factory=dict)
+    response_markdown: str | None = None
+    artifact: ArtifactPayload | None = None
 
 
 class ReportRecord(BaseModel):

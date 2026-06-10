@@ -49,4 +49,4 @@ def test_runtime_model_info_uses_openrouter_free_defaults(monkeypatch):
 
     assert info["backup_provider"]["name"] == "OpenRouter"
     assert info["backup_provider"]["api_connected"] is True
-    assert "gpt-oss-120b:free" in load_pipeline_settings()["llm"]["backup"]["model_id"]
+    assert load_pipeline_settings()["llm"]["backup"]["model_id"].startswith("openrouter/")

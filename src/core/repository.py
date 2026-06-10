@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,13 @@ from src.config import DATABASE_PATH, PROCESSED_DATA_DIR, SQLITE_BUSY_TIMEOUT_MS
 
 
 class DatabaseTool:
+    REPORT_FILE_PREFIX = "report_"
+    LEGACY_REPORT_FILE_PREFIXES = (
+        "AI_Marketing_Intelligence_Report_",
+        "Obsidian_Intelligence_Report_",
+    )
+    RUNS_DIRNAME = "agent_traces"
+    LEGACY_RUNS_DIRNAME = "obsidian_runs"
     REQUIRED_TABLES = {
         "sales",
         "marketing_campaigns",
@@ -58,7 +66,8 @@ class DatabaseTool:
     def __init__(self, db_path: str | Path | None = None, processed_dir: str | Path | None = None) -> None:
         self.db_path = Path(db_path or DATABASE_PATH)
         self.processed_dir = Path(processed_dir or PROCESSED_DATA_DIR)
-        self.runs_dir = self.processed_dir / "obsidian_runs"
+        self.runs_dir = self.processed_dir / self.RUNS_DIRNAME
+        self.legacy_runs_dir = self.processed_dir / self.LEGACY_RUNS_DIRNAME
         self.runs_dir.mkdir(parents=True, exist_ok=True)
         self._ensure_indexes()
 
@@ -91,6 +100,42 @@ class DatabaseTool:
                 conn.execute(statement)
             conn.commit()
 
+    def _iter_report_paths(self) -> list[Path]:
+        report_paths = {
+            *self.processed_dir.glob(f"{self.REPORT_FILE_PREFIX}*.md"),
+        }
+        for prefix in self.LEGACY_REPORT_FILE_PREFIXES:
+            report_paths.update(self.processed_dir.glob(f"{prefix}*.md"))
+        return sorted(report_paths, key=lambda item: item.stat().st_mtime, reverse=True)
+
+    def _candidate_dashboard_paths(self, run_id: str) -> list[Path]:
+        return [
+            self.runs_dir / f"{run_id}_dashboard.json",
+            self.legacy_runs_dir / f"{run_id}_dashboard.json",
+        ]
+
+    def _candidate_log_paths(self, run_id: str) -> list[Path]:
+        return [
+            self.runs_dir / f"{run_id}_agent_logs.json",
+            self.legacy_runs_dir / f"{run_id}_agent_logs.json",
+        ]
+
+    def _iter_dashboard_files(self) -> list[Path]:
+        files = {
+            *self.runs_dir.glob("*_dashboard.json"),
+            *self.legacy_runs_dir.glob("*_dashboard.json"),
+        }
+        return sorted(files, key=lambda item: item.stat().st_mtime, reverse=True)
+
+    @staticmethod
+    def _report_title_from_content(content: str) -> str:
+        for line in content.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("# "):
+                title = stripped[2:].strip()
+                return "AI Marketing Intelligence Report" if "Obsidian" in title else title
+        return "AI Marketing Intelligence Report"
+
     def database_exists(self) -> bool:
         return self.db_path.exists()
 
@@ -99,9 +144,7 @@ class DatabaseTool:
             return ["Database file is missing."]
 
         with self._connect(read_only=True) as conn:
-            rows = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
+            rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         existing = {row["name"] for row in rows}
         missing = sorted(self.REQUIRED_TABLES - existing)
         return [f"Missing required table: {name}" for name in missing]
@@ -155,12 +198,7 @@ class DatabaseTool:
         try:
             with self._connect() as conn:
                 row = conn.execute("PRAGMA journal_mode").fetchone()
-                if row is None:
-                    journal_mode = "unknown"
-                elif isinstance(row, sqlite3.Row):
-                    journal_mode = str(row[0])
-                else:
-                    journal_mode = str(row[0])
+                journal_mode = str(row[0]) if row is not None else "unknown"
         except Exception:
             journal_mode = "unknown"
 
@@ -223,39 +261,85 @@ class DatabaseTool:
             "snapshot_time": datetime.utcnow().isoformat(),
         }
 
+    def load_dashboard_artifact(self, run_id: str) -> dict[str, Any] | None:
+        for dashboard_path in self._candidate_dashboard_paths(run_id):
+            if not dashboard_path.exists():
+                continue
+            try:
+                return json.loads(dashboard_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+        return None
+
+    def load_agent_logs(self, run_id: str) -> list[dict[str, Any]]:
+        for logs_path in self._candidate_log_paths(run_id):
+            if not logs_path.exists():
+                continue
+            try:
+                return json.loads(logs_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+        return []
+
     def save_run_artifacts(
         self,
         run_id: str,
         dashboard_data: dict[str, Any],
         report_markdown: str,
         agent_logs: list[dict[str, Any]],
+        response_markdown: str | None = None,
+        artifact_payload: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-        report_path = self.processed_dir / f"Obsidian_Intelligence_Report_{run_id}_{timestamp}.md"
+        report_path = self.processed_dir / f"{self.REPORT_FILE_PREFIX}{run_id}_{timestamp}.md"
         dashboard_path = self.runs_dir / f"{run_id}_dashboard.json"
         logs_path = self.runs_dir / f"{run_id}_agent_logs.json"
+        report_id = report_path.stem
 
         report_path.write_text(report_markdown, encoding="utf-8")
-        dashboard_path.write_text(json.dumps(dashboard_data, ensure_ascii=False, indent=2), encoding="utf-8")
         logs_path.write_text(json.dumps(agent_logs, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
+        dashboard_payload = deepcopy(dashboard_data)
+        last_run = dict(dashboard_payload.get("last_run", {}))
+        last_run.update(
+            {
+                "run_id": run_id,
+                "report_id": report_id,
+                "report_path": str(report_path),
+                "dashboard_path": str(dashboard_path),
+                "logs_path": str(logs_path),
+            }
+        )
+        dashboard_payload["last_run"] = last_run
+        dashboard_payload["response_markdown"] = response_markdown
+        dashboard_payload["report_markdown"] = report_markdown
+        dashboard_payload["artifact"] = artifact_payload
+        dashboard_payload["agent_logs"] = agent_logs
+        dashboard_path.write_text(json.dumps(dashboard_payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
         return {
             "report_path": str(report_path),
             "dashboard_path": str(dashboard_path),
             "logs_path": str(logs_path),
+            "report_id": report_id,
         }
 
     def list_reports(self) -> list[dict[str, Any]]:
         records: list[dict[str, Any]] = []
-        for path in sorted(self.processed_dir.glob("Obsidian_Intelligence_Report_*.md"), key=lambda item: item.stat().st_mtime, reverse=True):
-            stem = path.stem.replace("Obsidian_Intelligence_Report_", "")
-            parts = stem.split("_")
-            run_id = parts[0] if parts else None
+        for path in self._iter_report_paths():
+            stem = path.stem
+            normalized_stem = stem
+            for prefix in (self.REPORT_FILE_PREFIX, *self.LEGACY_REPORT_FILE_PREFIXES):
+                if normalized_stem.startswith(prefix):
+                    normalized_stem = normalized_stem.replace(prefix, "", 1)
+                    break
+            content = path.read_text(encoding="utf-8")
+            run_id = normalized_stem.split("_")[0] if normalized_stem else None
             records.append(
                 {
                     "id": stem,
                     "filename": path.name,
-                    "title": "Báo cáo Obsidian Marketing Intelligence",
+                    "title": self._report_title_from_content(content),
                     "created_at": datetime.fromtimestamp(path.stat().st_mtime),
                     "size_kb": round(path.stat().st_size / 1024.0, 2),
                     "run_id": run_id,
@@ -279,13 +363,17 @@ class DatabaseTool:
 
     def list_runs(self, limit: int = 20) -> list[dict[str, Any]]:
         runs: list[dict[str, Any]] = []
-        for dashboard_path in sorted(self.runs_dir.glob("*_dashboard.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+        seen_run_ids: set[str] = set()
+        for dashboard_path in self._iter_dashboard_files():
             try:
                 payload = json.loads(dashboard_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 continue
             last_run = payload.get("last_run", {})
             run_id = last_run.get("run_id") or dashboard_path.stem.replace("_dashboard", "")
+            if run_id in seen_run_ids:
+                continue
+            seen_run_ids.add(run_id)
             report_path = last_run.get("report_path")
             runs.append(
                 {

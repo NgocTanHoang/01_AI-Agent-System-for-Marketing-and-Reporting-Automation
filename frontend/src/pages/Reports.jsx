@@ -31,22 +31,28 @@ function Reports() {
           </button>
         </div>
         <div className="mt-6 space-y-3">
-          {reports.map((report) => (
-            <button
-              type="button"
-              key={report.id}
-              onClick={() => handleSelect(report)}
-              className={`w-full rounded-2xl border p-4 text-left transition ${activeReport?.id === report.id ? "border-blue-400/40 bg-blue-500/10" : "border-white/10 bg-[#0f1220] hover:bg-white/5"}`}
-            >
-              <p className="font-semibold text-white">{report.title}</p>
-              <p className="mt-1 break-all text-xs text-slate-400">{report.filename}</p>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-400">
-                <span className="rounded-full border border-white/10 px-2 py-1">Run {report.run_id}</span>
-                <span className="rounded-full border border-white/10 px-2 py-1">{report.size_kb} KB</span>
-              </div>
-              <p className="mt-3 text-xs text-slate-500">{new Date(report.created_at).toLocaleString()}</p>
-            </button>
-          ))}
+          {reports.length ? (
+            reports.map((report) => (
+              <button
+                type="button"
+                key={report.id}
+                onClick={() => handleSelect(report)}
+                className={`w-full rounded-2xl border p-4 text-left transition ${activeReport?.id === report.id ? "border-blue-400/40 bg-blue-500/10" : "border-white/10 bg-[#0f1220] hover:bg-white/5"}`}
+              >
+                <p className="font-semibold text-white">{report.title}</p>
+                <p className="mt-1 break-all text-xs text-slate-400">{report.filename}</p>
+                <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-400">
+                  <span className="rounded-full border border-white/10 px-2 py-1">Run {report.run_id}</span>
+                  <span className="rounded-full border border-white/10 px-2 py-1">{report.size_kb} KB</span>
+                </div>
+                <p className="mt-3 text-xs text-slate-500">{new Date(report.created_at).toLocaleString()}</p>
+              </button>
+            ))
+          ) : (
+            <div className="rounded-2xl border border-dashed border-white/10 bg-[#0f1220] p-6 text-sm text-slate-400">
+              No persisted report is available yet. Run the intelligence pipeline to generate the first executive report.
+            </div>
+          )}
         </div>
       </section>
 

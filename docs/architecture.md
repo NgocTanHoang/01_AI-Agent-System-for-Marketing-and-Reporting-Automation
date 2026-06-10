@@ -120,3 +120,7 @@ The project is MVP-grade and portfolio-ready, but not yet a full SaaS platform. 
 - stronger observability stack beyond logs and SSE
 - more complete paid-media schema for CTR/CPC and deeper attribution
 - multi-tenant tenancy, quotas, and billing primitives
+
+## Full Documentation
+
+For a code-aligned system dossier that covers schema, agents, flows, models, database, API, frontend, use cases, sequence diagrams, and current implementation gaps, see [docs/system_documentation.md](system_documentation.md).

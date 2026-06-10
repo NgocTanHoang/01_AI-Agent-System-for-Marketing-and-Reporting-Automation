@@ -1,11 +1,11 @@
-import asyncio
+﻿import asyncio
 
 import httpx
 
 import app as app_module
 from src.init_db import init_db
-from src.obsidian.pipeline import ObsidianPipelineService
-from src.obsidian.repository import DatabaseTool
+from src.core.pipeline import CorePipelineService
+from src.core.repository import DatabaseTool
 
 
 def build_test_service(tmp_path, monkeypatch):
@@ -16,7 +16,7 @@ def build_test_service(tmp_path, monkeypatch):
     monkeypatch.setenv("ENABLE_MOCK_LLM", "true")
     monkeypatch.setenv("DDGS_ENABLED", "false")
     repo = DatabaseTool(db_path=db_path, processed_dir=processed_dir)
-    service = ObsidianPipelineService(repository=repo)
+    service = CorePipelineService(repository=repo)
     monkeypatch.setattr(app_module, "DATABASE_PATH", db_path)
     monkeypatch.setattr(app_module, "PROCESSED_DATA_DIR", processed_dir)
     monkeypatch.setattr(app_module, "REPOSITORY", repo)
@@ -30,38 +30,47 @@ async def _request(method: str, url: str, **kwargs):
         return await client.request(method, url, **kwargs)
 
 
-def test_obsidian_api_endpoints(tmp_path, monkeypatch):
+def test_core_api_endpoints(tmp_path, monkeypatch):
     service = build_test_service(tmp_path, monkeypatch)
     result = service.run_pipeline_sync(run_id="apitest01")
 
     health = asyncio.run(_request("GET", "/api/health"))
     status = asyncio.run(_request("GET", "/api/pipeline-status"))
     dashboard = asyncio.run(_request("GET", "/api/dashboard-data"))
-    reports = asyncio.run(_request("GET", "/api/reports"))
     logs = asyncio.run(_request("GET", "/api/agent-logs"))
     run_history = asyncio.run(_request("GET", "/api/run-history"))
+    reports = asyncio.run(_request("GET", "/api/reports"))
     status_stream = asyncio.run(_request("GET", "/api/stream/pipeline-status"))
-    report = asyncio.run(_request("GET", f"/api/report/{reports.json()['reports'][0]['id']}"))
 
     assert health.status_code == 200
     assert status.status_code == 200
     assert dashboard.status_code == 200
-    assert reports.status_code == 200
     assert logs.status_code == 200
     assert run_history.status_code == 200
+    assert reports.status_code == 200
     assert status_stream.status_code == 200
     assert status_stream.headers["content-type"].startswith("text/event-stream")
-    assert report.status_code == 200
     assert status.json()["status"] == "COMPLETED"
+    assert status.json()["run_id"] == "apitest01"
+    assert status.json()["response_markdown"]
+    assert status.json()["artifact"] is None
     assert health.json()["status"] == "healthy"
+    assert health.json()["processed_reports"] == 1
     assert dashboard.json()["last_run"]["run_id"] == "apitest01"
-    assert "kpi_cards" in dashboard.json()
-    assert reports.json()["reports"][0]["filename"].endswith(".md")
+    assert dashboard.json()["charts"]
+    assert dashboard.json()["last_run"]["report_path"]
     assert run_history.json()["runs"][0]["run_id"] == "apitest01"
-    assert report.json()["content"].startswith("# Báo cáo Obsidian Marketing Intelligence")
-    assert "### SWOT" in report.json()["content"]
-    assert "- Tác động kỳ vọng:" in report.json()["content"]
+    assert run_history.json()["runs"][0]["report_exists"] is True
+    assert logs.json()["logs"]
+    assert reports.json()["reports"]
+    latest_report = reports.json()["reports"][0]
+    report_payload = asyncio.run(_request("GET", f"/api/report/{latest_report['id']}"))
+    assert report_payload.status_code == 200
+    assert "AI Marketing Intelligence Report" in report_payload.json()["content"]
     assert result["status"] == "COMPLETED"
+    assert result["response_markdown"]
+    assert result["artifact"] is None
+    assert result["report_markdown"]
 
 
 def test_run_pipeline_endpoint_returns_queued(tmp_path, monkeypatch):
@@ -73,3 +82,4 @@ def test_run_pipeline_endpoint_returns_queued(tmp_path, monkeypatch):
     assert response.status_code == 202
     assert response.json()["run_id"] == "queued001"
     assert response.json()["status"] == "queued"
+

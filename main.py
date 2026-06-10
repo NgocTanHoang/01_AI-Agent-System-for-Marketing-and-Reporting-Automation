@@ -1,15 +1,15 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import sys
 
 from src.config import load_pipeline_settings, setup_logging
 from src.memory import count_signals_for_run, write_signal
-from src.obsidian.pipeline import ObsidianPipelineService
-from src.obsidian.repository import DatabaseTool
+from src.core.pipeline import CorePipelineService
+from src.core.repository import DatabaseTool
 from src.runtime_data import build_signal_fallback_entries
 
 
-logger = setup_logging("obsidian_main")
+logger = setup_logging("core_main")
 
 
 def _ensure_signal_updates(report_content: str, run_id: str = "", settings: dict | None = None) -> int:
@@ -27,21 +27,22 @@ def _ensure_signal_updates(report_content: str, run_id: str = "", settings: dict
             learning_content=entry["learning_content"],
             run_id=run_id,
         )
-        if "✅" in result:
+        if "âœ“" in result or "Ã¢Å“â€¦" in result:
             success_count += 1
     return success_count
 
 
-def run_obsidian_intelligence_system() -> dict:
-    service = ObsidianPipelineService(repository=DatabaseTool())
+def run_marketing_intelligence_system() -> dict:
+    service = CorePipelineService(repository=DatabaseTool())
     result = service.run_pipeline_sync()
-    logger.info("Obsidian pipeline completed: %s", result["report_path"])
+    logger.info("Core pipeline completed: run_id=%s", result["run_id"])
     return result
 
 
 if __name__ == "__main__":
     try:
-        run_obsidian_intelligence_system()
+        run_marketing_intelligence_system()
     except Exception as exc:
         logger.error("Pipeline failed: %s", exc)
         sys.exit(1)
+

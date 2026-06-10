@@ -8,7 +8,8 @@ import markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 PROCESSED = ROOT / 'data' / 'processed'
-RUNS = PROCESSED / 'obsidian_runs'
+RUNS = PROCESSED / 'agent_traces'
+LEGACY_RUNS = PROCESSED / 'obsidian_runs'
 DOCS_EXAMPLES = ROOT / 'docs' / 'examples'
 
 HTML_TEMPLATE = '''<!doctype html>
@@ -16,7 +17,7 @@ HTML_TEMPLATE = '''<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Obsidian Intelligence Report Sample</title>
+  <title>AI Marketing Intelligence Report Sample</title>
   <style>
     body {{ margin: 0; background: #0b1020; color: #e2e8f0; font-family: Inter, Arial, sans-serif; }}
     main {{ max-width: 920px; margin: 0 auto; padding: 56px 28px 96px; }}
@@ -50,7 +51,12 @@ def latest_file(pattern: str) -> Path:
 
 def main() -> int:
     DOCS_EXAMPLES.mkdir(parents=True, exist_ok=True)
-    report_path = latest_file('Obsidian_Intelligence_Report_*.md')
+    try:
+        report_path = latest_file('report_*.md')
+        run_id = report_path.stem.replace('report_', '').split('_')[0]
+    except SystemExit:
+        report_path = latest_file('Obsidian_Intelligence_Report_*.md')
+        run_id = report_path.stem.replace('Obsidian_Intelligence_Report_', '').split('_')[0]
     report_text = report_path.read_text(encoding='utf-8')
     html_body = markdown.markdown(report_text, extensions=['extra', 'sane_lists'])
 
@@ -61,8 +67,9 @@ def main() -> int:
     shutil.copyfile(report_path, report_md_target)
     report_html_target.write_text(HTML_TEMPLATE.format(body=html_body), encoding='utf-8')
 
-    run_id = report_path.stem.replace('Obsidian_Intelligence_Report_', '').split('_')[0]
     dashboard_path = RUNS / f'{run_id}_dashboard.json'
+    if not dashboard_path.exists():
+        dashboard_path = LEGACY_RUNS / f'{run_id}_dashboard.json'
     if dashboard_path.exists():
         payload = json.loads(dashboard_path.read_text(encoding='utf-8'))
         dashboard_json_target.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding='utf-8')

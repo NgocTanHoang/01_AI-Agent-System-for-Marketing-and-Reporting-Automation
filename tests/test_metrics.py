@@ -1,4 +1,4 @@
-from src.obsidian.metrics import MetricsTool
+﻿from src.core.metrics import MetricsTool
 
 
 def test_metrics_tool_computes_deterministic_values():
@@ -27,3 +27,4 @@ def test_metrics_tool_computes_deterministic_values():
     assert metrics["best_selling_product"]["name"] == "Alpha"
     assert metrics["worst_selling_product"]["name"] == "Beta"
     assert metrics["CTR"] is None
+

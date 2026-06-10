@@ -3,8 +3,9 @@ uvicorn
 markdown
 python-dotenv
 jinja2
-litellm
+openai
 ddgs
-pandas
-matplotlib
-crewai
+tabulate
+chromadb
+sentence-transformers
+faker
