@@ -19,7 +19,8 @@ COPY main.py ./
 COPY src ./src
 COPY config ./config
 COPY infra/healthcheck.py ./infra/healthcheck.py
-COPY data/raw/marketing_content ./data/raw/marketing_content
+COPY data/raw/marketing_content/mock_brand_playbook.txt \
+     data/raw/marketing_content/mock_campaign_guideline.txt ./data/raw/marketing_content/
 
 RUN useradd --create-home --shell /bin/bash app && \
     mkdir -p data/processed logs && \

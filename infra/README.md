@@ -22,3 +22,10 @@ docker compose --env-file .env -f infra/docker/docker-compose.yml --profile batc
 The [Makefile](../Makefile) wraps the [base stack](docker/docker-compose.yml) with `make run` and `make run-worker`. `make run-dev` adds [source mounts and reload](docker/docker-compose.dev.yml). `make run-prod` adds the [production override](docker/docker-compose.prod.yml). Build changed images first. `make logs` and `make shell` target `backend`.
 
 Neither profile adds authentication. Keep both published ports private. See the [operations guide](../docs/DEVELOPER_AND_DEPLOYMENT_GUIDE.md) for configuration, backup and restore.
+
+## CI images
+
+The CI/CD workflow publishes web and worker images to GitHub Container Registry after tests and Docker builds pass on the main branch. Each image has a latest tag and a commit SHA tag. Package access follows its GitHub visibility settings.
+
+- `ghcr.io/ngoctanhoang/ai-marketing-agent-web`
+- `ghcr.io/ngoctanhoang/ai-marketing-agent-worker`
