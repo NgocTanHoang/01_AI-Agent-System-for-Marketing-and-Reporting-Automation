@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" width="800" height="480" role="img" aria-labelledby="title description">
+  <title id="title">AI Marketing Intelligence Platform architecture</title>
+  <desc id="description">The React workspace sends REST requests to FastAPI and receives status and log events. FastAPI and the batch CLI call CorePipelineService. Its router uses SQLite or optional RAG v2 with registry, Chroma and BM25. The selected agents produce Markdown, dashboard data and run history for the API.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="798" height="478" rx="16" fill="#f8fafc" stroke="#cbd5e1"/>
+  <g fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)">
+    <path d="M214 69 H320"/>
+    <path d="M320 94 H214"/>
+    <path d="M395 110 V142"/>
+    <path d="M565 164 H510"/>
+    <path d="M395 186 V218"/>
+    <path d="M395 262 V278 H205 V297"/>
+    <path d="M395 262 V278 H594 V297"/>
+    <path d="M594 363 V387 H505"/>
+    <path d="M205 341 V387 H285"/>
+    <path d="M395 409 V421"/>
+    <path d="M545 443 H755 V80 H470"/>
+  </g>
+  <g fill="#e0edff" stroke="#91b8f0">
+    <rect x="34" y="57" width="180" height="53" rx="10"/>
+    <rect x="320" y="57" width="150" height="53" rx="10"/>
+    <rect x="280" y="142" width="230" height="44" rx="10"/>
+    <rect x="565" y="142" width="148" height="44" rx="10"/>
+    <rect x="320" y="218" width="150" height="44" rx="10"/>
+    <rect x="285" y="365" width="220" height="44" rx="10"/>
+    <rect x="245" y="421" width="300" height="44" rx="10"/>
+  </g>
+  <rect x="95" y="297" width="220" height="44" rx="10" fill="#dcfce7" stroke="#86cfa5"/>
+  <rect x="450" y="297" width="288" height="66" rx="10" fill="#ede9fe" stroke="#baacf0"/>
+  <g font-family="system-ui, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#172554">
+    <text x="124" y="89">React workspace</text>
+    <text x="395" y="89">FastAPI</text>
+    <text x="395" y="169">CorePipelineService</text>
+    <text x="639" y="169">Batch CLI</text>
+    <text x="395" y="245">Router</text>
+    <text x="205" y="324">SQLite sales and KPIs</text>
+    <text x="594" y="316">Optional RAG v2</text>
+    <text x="395" y="392">Selected analysis agents</text>
+    <text x="395" y="448">Markdown, dashboard and run history</text>
+  </g>
+  <g font-family="system-ui, sans-serif" font-size="13" fill="#334155" text-anchor="middle">
+    <text x="267" y="63">REST</text>
+    <text x="267" y="112">Status / logs</text>
+    <text x="594" y="334">Registry, Chroma and BM25</text>
+    <text x="594" y="352">Citations and abstention</text>
+  </g>
+</svg>
