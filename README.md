@@ -113,3 +113,4 @@ The benchmark measures retrieval and evidence decisions on a fixed dataset. It d
 - [Architecture, workflows and schemas](docs/ARCHITECTURE.md) · [User guide](docs/USER_GUIDE.md)
 - [Development, benchmarks and recovery](docs/DEVELOPER_AND_DEPLOYMENT_GUIDE.md) · [Infrastructure](infra/README.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+- [API reference](docs/API.md)

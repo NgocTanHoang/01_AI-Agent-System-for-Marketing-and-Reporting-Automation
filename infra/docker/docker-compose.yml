@@ -12,31 +12,31 @@ services:
       - ../../data:/app/data
       - ../../logs:/app/logs
     environment:
-      CORE_DATABASE_URL: ${CORE_DATABASE_URL:-sqlite:///data/raw/marketing_intelligence.db}
-      TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
-      ENABLE_MOCK_LLM: ${ENABLE_MOCK_LLM:-true}
-      DDGS_ENABLED: ${DDGS_ENABLED:-false}
-      MODEL_PROVIDER: ${MODEL_PROVIDER:-auto}
-      HEALTHCHECK_MODE: ${HEALTHCHECK_MODE:-web}
-      HEALTHCHECK_URL: ${HEALTHCHECK_URL:-http://127.0.0.1:8000/api/ready}
-      HEALTHCHECK_REQUIRE_VECTOR_MODULES: ${HEALTHCHECK_REQUIRE_VECTOR_MODULES:-false}
-      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:80,http://127.0.0.1:80,http://localhost:8000,http://127.0.0.1:8000}
-      NVIDIA_RPM_LIMIT: ${NVIDIA_RPM_LIMIT:-40}
-      OPENROUTER_RPM_LIMIT: ${OPENROUTER_RPM_LIMIT:-60}
-      OPENROUTER_MODEL_ID: ${OPENROUTER_MODEL_ID:-google/gemma-4-31b-it:free}
-      OPENROUTER_MODEL_NAME: ${OPENROUTER_MODEL_NAME:-gemma-4-31b-it (free)}
-      OPENROUTER_MODEL_CONTEXT_WINDOW: ${OPENROUTER_MODEL_CONTEXT_WINDOW:-131K}
-      OPENROUTER_FALLBACK_MODEL_ID: ${OPENROUTER_FALLBACK_MODEL_ID:-openai/gpt-oss-120b:free}
-      OPENROUTER_FALLBACK_MODEL_NAME: ${OPENROUTER_FALLBACK_MODEL_NAME:-gpt-oss-120b (free)}
-      OPENROUTER_ROUTING_MODEL_ID: ${OPENROUTER_ROUTING_MODEL_ID:-openrouter/google/gemma-4-31b-it:free}
-      OPENROUTER_CODING_MODEL_ID: ${OPENROUTER_CODING_MODEL_ID:-openrouter/google/gemma-4-31b-it:free}
-      OPENROUTER_REASONING_MODEL_ID: ${OPENROUTER_REASONING_MODEL_ID:-openrouter/openai/gpt-oss-120b:free}
-      ROUTING_TEMPERATURE: ${ROUTING_TEMPERATURE:-0.0}
-      CODING_TEMPERATURE: ${CODING_TEMPERATURE:-0.1}
-      REASONING_TEMPERATURE: ${REASONING_TEMPERATURE:-0.2}
-      SQLITE_BUSY_TIMEOUT_MS: ${SQLITE_BUSY_TIMEOUT_MS:-30000}
-      SQLITE_ENABLE_WAL: ${SQLITE_ENABLE_WAL:-true}
-      ENABLE_VECTOR_HEALTHCHECK: ${ENABLE_VECTOR_HEALTHCHECK:-true}
+      CORE_DATABASE_URL: "${CORE_DATABASE_URL:-sqlite:///data/raw/marketing_intelligence.db}"
+      TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-true}"
+      ENABLE_MOCK_LLM: "${ENABLE_MOCK_LLM:-true}"
+      DDGS_ENABLED: "${DDGS_ENABLED:-false}"
+      MODEL_PROVIDER: "${MODEL_PROVIDER:-auto}"
+      HEALTHCHECK_MODE: "${HEALTHCHECK_MODE:-web}"
+      HEALTHCHECK_URL: "${HEALTHCHECK_URL:-http://127.0.0.1:8000/api/ready}"
+      HEALTHCHECK_REQUIRE_VECTOR_MODULES: "${HEALTHCHECK_REQUIRE_VECTOR_MODULES:-false}"
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:80,http://127.0.0.1:80,http://localhost:8000,http://127.0.0.1:8000}"
+      NVIDIA_RPM_LIMIT: "${NVIDIA_RPM_LIMIT:-40}"
+      OPENROUTER_RPM_LIMIT: "${OPENROUTER_RPM_LIMIT:-60}"
+      OPENROUTER_MODEL_ID: "${OPENROUTER_MODEL_ID:-google/gemma-4-31b-it:free}"
+      OPENROUTER_MODEL_NAME: "${OPENROUTER_MODEL_NAME:-gemma-4-31b-it (free)}"
+      OPENROUTER_MODEL_CONTEXT_WINDOW: "${OPENROUTER_MODEL_CONTEXT_WINDOW:-131K}"
+      OPENROUTER_FALLBACK_MODEL_ID: "${OPENROUTER_FALLBACK_MODEL_ID:-openai/gpt-oss-120b:free}"
+      OPENROUTER_FALLBACK_MODEL_NAME: "${OPENROUTER_FALLBACK_MODEL_NAME:-gpt-oss-120b (free)}"
+      OPENROUTER_ROUTING_MODEL_ID: "${OPENROUTER_ROUTING_MODEL_ID:-openrouter/google/gemma-4-31b-it:free}"
+      OPENROUTER_CODING_MODEL_ID: "${OPENROUTER_CODING_MODEL_ID:-openrouter/google/gemma-4-31b-it:free}"
+      OPENROUTER_REASONING_MODEL_ID: "${OPENROUTER_REASONING_MODEL_ID:-openrouter/openai/gpt-oss-120b:free}"
+      ROUTING_TEMPERATURE: "${ROUTING_TEMPERATURE:-0.0}"
+      CODING_TEMPERATURE: "${CODING_TEMPERATURE:-0.1}"
+      REASONING_TEMPERATURE: "${REASONING_TEMPERATURE:-0.2}"
+      SQLITE_BUSY_TIMEOUT_MS: "${SQLITE_BUSY_TIMEOUT_MS:-30000}"
+      SQLITE_ENABLE_WAL: "${SQLITE_ENABLE_WAL:-true}"
+      ENABLE_VECTOR_HEALTHCHECK: "${ENABLE_VECTOR_HEALTHCHECK:-true}"
       SERVE_FRONTEND_DIST: "false"
       REQUIRE_FRONTEND_DIST: "false"
     restart: unless-stopped
@@ -47,16 +47,16 @@ services:
       context: ../..
       dockerfile: infra/docker/Dockerfile.worker
       args:
-        INSTALL_LOCAL_EMBEDDINGS: ${WORKER_INSTALL_LOCAL_EMBEDDINGS:-false}
+        INSTALL_LOCAL_EMBEDDINGS: "${WORKER_INSTALL_LOCAL_EMBEDDINGS:-false}"
     env_file:
       - ../../.env
     volumes:
       - ../../data:/app/data
       - ../../logs:/app/logs
     environment:
-      CORE_DATABASE_URL: ${CORE_DATABASE_URL:-sqlite:///data/raw/marketing_intelligence.db}
-      ENABLE_MOCK_LLM: ${ENABLE_MOCK_LLM:-true}
-      DDGS_ENABLED: ${DDGS_ENABLED:-false}
+      CORE_DATABASE_URL: "${CORE_DATABASE_URL:-sqlite:///data/raw/marketing_intelligence.db}"
+      ENABLE_MOCK_LLM: "${ENABLE_MOCK_LLM:-true}"
+      DDGS_ENABLED: "${DDGS_ENABLED:-false}"
       HEALTHCHECK_MODE: worker
 
   frontend:
@@ -70,5 +70,5 @@ services:
     ports:
       - "80:80"
     environment:
-      TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
+      TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-true}"
     restart: unless-stopped
