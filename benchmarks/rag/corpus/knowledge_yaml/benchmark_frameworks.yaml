@@ -1,0 +1,177 @@
+items:
+  - knowledge_id: framework.aarrr
+    name: AARRR Pirate Metrics Framework
+    knowledge_type: FRAMEWORK
+    domain: marketing_analytics_measurement
+    category: growth_funnel_framework
+    description: Five-stage lifecycle growth framework covering Acquisition, Activation, Retention, Referral, and Revenue.
+    definition: AARRR decomposes product and campaign growth into five sequential behavioral stages—Acquisition, Activation, Retention, Referral, and Revenue—to isolate the highest-leverage funnel bottleneck.
+    applicability:
+      - Diagnosing full-funnel digital product or e-commerce growth
+      - Prioritizing retention vs top-of-funnel acquisition experiments
+    prerequisites:
+      - Stage-level conversion or engagement telemetry
+    limitations:
+      - Requires user-level activation and repeat-retention tracking; cannot be fully computed from aggregate batch sales alone.
+    source: Dave McClure, Startup Metrics for Pirates
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: PROFESSIONAL_PUBLICATION
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    purpose: Identify which stage of the customer lifecycle leaks the most value before scaling acquisition spend.
+    inputs:
+      - Acquisition channel traffic and cost data
+      - Activation, repeat purchase, referral, and revenue metrics
+    steps:
+      - Measure Acquisition volume and cost per channel.
+      - Track Activation rate on first meaningful product/store interaction.
+      - Quantify Retention cohorts over 30/60/90 days.
+      - Measure Referral virality and organic share rate.
+      - Connect cohort monetization to Revenue and margin.
+    outputs:
+      - Bottleneck diagnosis and prioritized lifecycle experiment backlog.
+    assumptions:
+      - Improving downstream activation and retention multiplies acquisition ROI.
+    examples:
+      - Auditing smartphone trade-in repeat upgrade funnel
+    references:
+      - McClure, Startup Metrics for Pirates
+
+  - knowledge_id: framework.marketing_mix_4p
+    name: Marketing Mix (4Ps) Framework
+    knowledge_type: FRAMEWORK
+    domain: marketing_strategy_planning
+    category: strategic_marketing
+    description: Classic tactical marketing mix balancing Product, Price, Place (Distribution), and Promotion.
+    definition: The 4Ps Marketing Mix organizes go-to-market execution across four controllable levers—Product, Price, Place, and Promotion—to align customer value with commercial profitability.
+    applicability:
+      - Designing flagship product launch plans
+      - Auditing retail omnichannel alignment
+    prerequisites:
+      - Product positioning and pricing architecture
+      - Distribution channel and promotional plan
+    limitations:
+      - Product-centric framing; service-heavy retail often requires extending to People, Process, and Physical Evidence (7Ps).
+    source: McCarthy & Kotler, Marketing Management
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    purpose: Ensure product features, pricing/installment terms, retail/online distribution, and campaign messaging reinforce one another.
+    inputs:
+      - Product SKU lineup and differentiation
+      - Pricing, trade-in, and installment structure
+      - Retail store and e-commerce channel footprint
+    steps:
+      - Define Product value proposition, bundles, and warranty/after-sales assurance.
+      - Calibrate Price tiers, 0% installment offers, and trade-in subsidies.
+      - Align Place across offline experience stores and online marketplaces.
+      - Execute Promotion across KOLs, short-form video, and launch events.
+    outputs:
+      - Cohesive 4Ps go-to-market launch matrix.
+    assumptions:
+      - All four levers are controllable by the marketing and merchandising teams.
+    examples:
+      - Flagship Galaxy S26 Ultra retail launch plan
+    references:
+      - Kotler & Keller, Marketing Management
+
+  - knowledge_id: framework.race
+    name: RACE Digital Marketing Framework
+    knowledge_type: FRAMEWORK
+    domain: digital_social_marketing
+    category: digital_planning
+    description: Practical digital customer lifecycle framework structured around Reach, Act, Convert, and Engage.
+    definition: RACE structures omnichannel digital marketing activities across four operational stages—Reach (build awareness), Act (encourage interaction/leads), Convert (achieve sale), and Engage (build long-term loyalty).
+    applicability:
+      - Planning always-on social, search, and CRM digital campaigns
+      - Aligning creative formats with funnel KPIs
+    prerequisites:
+      - Digital channel analytics and conversion tracking
+    limitations:
+      - Focuses on digital touchpoints and requires explicit integration for offline retail store visits.
+    source: Dave Chaffey, Smart Insights RACE Planning
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: PROFESSIONAL_PUBLICATION
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    purpose: Connect top-of-funnel digital visibility to measurable conversion and post-purchase retention.
+    inputs:
+      - Paid social, search, and content reach metrics
+      - Landing page engagement and checkout conversion data
+    steps:
+      - Reach target audiences via TikTok, Reels, Search, and KOL reviews.
+      - Act by driving product page exploration, trade-in quotes, and store locator clicks.
+      - Convert visitors via verified checkout funnels and 0% installment offers.
+      - Engage buyers post-purchase with warranty care and upgrade reminders.
+    outputs:
+      - Stage-mapped digital KPI dashboard and content calendar.
+    assumptions:
+      - Digital interactions can be tracked through verified landing and checkout funnels.
+    examples:
+      - Omnichannel smartphone launch digital plan
+    references:
+      - Chaffey, Digital Marketing Excellence
+
+  - knowledge_id: framework.rfm_segmentation
+    name: RFM Customer Segmentation Framework
+    knowledge_type: FRAMEWORK
+    domain: segmentation_targeting_positioning
+    category: customer_segmentation
+    description: Behavioral segmentation scoring customers by Recency, Frequency, and Monetary purchase value.
+    definition: RFM segmentation ranks and groups customers using three behavioral dimensions—Recency (days since last purchase), Frequency (total completed orders), and Monetary (total spend)—to target retention and upsell campaigns.
+    applicability:
+      - CRM retention campaigns and loyalty tiering
+      - Identifying high-value VIPs and at-risk churn segments
+    prerequisites:
+      - recency_days
+      - frequency_orders
+      - monetary_value
+    limitations:
+      - Strictly requires customer-level and order-level transaction history (customer_id, order_id, order_date); cannot run on aggregate batch tables lacking those columns.
+    source: Hughes, Strategic Database Marketing
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    purpose: Prioritize CRM budget toward high-value and recoverable customer segments based on verified purchase behavior.
+    inputs:
+      - recency_days per customer_id
+      - frequency_orders per customer_id
+      - monetary_value per customer_id
+    steps:
+      - Compute Recency, Frequency, and Monetary quantiles across active customers.
+      - Assign composite RFM scores and map segments (Champions, Loyal, At-Risk, Hibernating).
+      - Tailor retention offers and upgrade incentives to each RFM tier.
+    outputs:
+      - Scored customer segment table and CRM targeting playbook.
+    assumptions:
+      - Past transaction recency and frequency predict future purchase propensity.
+    examples:
+      - Flagship smartphone trade-in CRM targeting
+    references:
+      - Hughes, Strategic Database Marketing

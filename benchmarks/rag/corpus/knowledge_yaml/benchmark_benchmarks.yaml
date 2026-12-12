@@ -1,0 +1,103 @@
+items:
+  - knowledge_id: benchmark.vn_retail_tiktok_video_completion_2026
+    name: Vietnam Tech Retail TikTok 6s View / Completion Benchmark (Q1 2026)
+    knowledge_type: BENCHMARK
+    domain: digital_social_marketing
+    category: channel_benchmark
+    description: Empirical Q1 2026 short-form video benchmark for Vietnam smartphone retail campaigns on TikTok.
+    definition: Reference range for 6-second focused view rate and full video completion rate on TikTok in-feed smartphone retail campaigns in Vietnam during Q1 2026.
+    applicability:
+      - Evaluating TikTok creative hook retention for Vietnam tech retail
+    prerequisites: []
+    limitations:
+      - Applies only to Vietnam smartphone retail in-feed video ads in Q1 2026; not comparable to YouTube long-form or non-retail verticals.
+    source: Vietnam Digital Retail Media Study Q1 2026
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026-03-31"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INDUSTRY_EMPIRICAL
+    source_tier: GOVERNMENT_INDUSTRY_RESEARCH
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    metric_definition: 6-second focused view rate = 6s_video_views / total_impressions; completion_rate = 100%_views / total_impressions.
+    industry: tech_retail
+    market: vietnam
+    channel: tiktok
+    segment: smartphone_buyers
+    period: Q1 2026
+    methodology: Aggregated platform delivery logs across 42 Vietnam consumer electronics retail accounts using 3-day view attribution.
+    comparability_limitations:
+      - Excludes livestream shopping formats and brand takeover placements.
+      - Not directly comparable to Meta Reels or YouTube Shorts due to differing view-count definitions.
+    value_range: "6s view rate: 18% - 26%; full completion: 6.5% - 11.0%"
+
+  - knowledge_id: benchmark.vn_smartphone_meta_ctr_2026
+    name: Vietnam Smartphone Meta Feed CTR Benchmark (Q1 2026)
+    knowledge_type: BENCHMARK
+    domain: advertising_promotion
+    category: channel_benchmark
+    description: Empirical Q1 2026 Meta feed CTR reference range for Vietnam smartphone launch campaigns.
+    definition: Reference range for link click-through rate (CTR) on Meta Feed placements for Vietnam flagship smartphone retail campaigns in Q1 2026.
+    applicability:
+      - Benchmarking Meta Feed link CTR when verified clicks and impressions are available
+    prerequisites: []
+    limitations:
+      - Requires verified Meta Ads click and impression telemetry; cannot be applied to datasets lacking clicks/impressions.
+    source: SEA Paid Social Retail Benchmark Report Q1 2026
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026-03-31"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INDUSTRY_EMPIRICAL
+    source_tier: GOVERNMENT_INDUSTRY_RESEARCH
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    metric_definition: Link CTR = link_clicks / impressions * 100%.
+    industry: tech_retail
+    market: vietnam
+    channel: meta
+    segment: flagship_smartphones
+    period: Q1 2026
+    methodology: Weighted median and IQR across 35 verified Vietnam smartphone retail Meta ad accounts using 7-day click attribution.
+    comparability_limitations:
+      - Excludes Awareness objective campaigns optimized solely for reach.
+      - Cannot be compared against TikTok or Google Search CTR.
+    value_range: "Link CTR: 1.15% - 1.85%"
+
+  - knowledge_id: benchmark.unverified_legacy_roas_2022
+    name: Unverified Legacy Global ROAS Heuristic (2022)
+    knowledge_type: BENCHMARK
+    domain: advertising_promotion
+    category: channel_benchmark
+    description: Deprecated and unverified legacy ROAS heuristic lacking methodology and comparability metadata.
+    definition: Unverified 2022 blog heuristic claiming 10x ROAS across generic e-commerce campaigns without attribution methodology.
+    applicability: []
+    prerequisites: []
+    limitations:
+      - Unverified source; lacks channel, segment, and attribution methodology. Must be rejected by strict benchmark validation.
+    source: Legacy Internal Note (2022)
+    source_url: null
+    author_or_organization: Unknown Legacy Author
+    publication_date: "2022"
+    last_verified_at: null
+    version: "1.0.0"
+    language: en
+    reliability_level: UNVERIFIED_DRAFT
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: CONTEXT_DEPENDENT_DECISION_RULE
+    verification_status: unverified
+    metric_definition: Unspecified ROAS ratio.
+    industry: generic_ecommerce
+    market: global
+    channel: all
+    segment: all
+    period: "2022"
+    methodology: Unverified informal estimate without attribution window.
+    comparability_limitations:
+      - Unverified and outdated; must never be cited as an active benchmark.
+    value_range: "10x"

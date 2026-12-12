@@ -32,6 +32,10 @@ class AgentStatus(BaseModel):
     model: str | None = None
     latency_ms: int | None = None
     error: str | None = None
+    structured_data: dict[str, Any] | None = None
+    prompt_version: str | None = None
+    attempts: int | None = None
+    error_type: str | None = None
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -57,6 +61,17 @@ class DashboardData(BaseModel):
     recommendations: list[Recommendation]
     last_run: dict[str, Any]
     route_trace: dict[str, Any] = Field(default_factory=dict)
+    citations: list[dict[str, Any]] = Field(default_factory=list)
+    abstention: dict[str, Any] | None = None
+    retrieval_trace: dict[str, Any] | None = None
+
+    def model_dump(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        data = super().model_dump(*args, **kwargs)
+        if not self.citations and self.abstention is None and self.retrieval_trace is None:
+            data.pop("citations", None)
+            data.pop("abstention", None)
+            data.pop("retrieval_trace", None)
+        return data
 
 
 class AgentLogEntry(BaseModel):
@@ -69,7 +84,9 @@ class AgentLogEntry(BaseModel):
 
 class PipelineRunRequest(BaseModel):
     force: bool = False
-    user_query: str | None = None
+    user_query: str | None = Field(default=None, max_length=4000)
+    analysis_mode: Literal["auto", "fast", "full"] = "auto"
+    data_source: Literal["auto", "sql", "vector", "hybrid"] = "auto"
 
 
 class PipelineRunResponse(BaseModel):
@@ -99,6 +116,17 @@ class PipelineState(BaseModel):
     route_trace: dict[str, Any] = Field(default_factory=dict)
     response_markdown: str | None = None
     artifact: ArtifactPayload | None = None
+    citations: list[dict[str, Any]] = Field(default_factory=list)
+    abstention: dict[str, Any] | None = None
+    retrieval_trace: dict[str, Any] | None = None
+
+    def model_dump(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        data = super().model_dump(*args, **kwargs)
+        if not self.citations and self.abstention is None and self.retrieval_trace is None:
+            data.pop("citations", None)
+            data.pop("abstention", None)
+            data.pop("retrieval_trace", None)
+        return data
 
 
 class ReportRecord(BaseModel):

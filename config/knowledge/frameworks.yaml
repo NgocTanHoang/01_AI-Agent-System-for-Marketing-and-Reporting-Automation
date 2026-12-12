@@ -1,0 +1,88 @@
+items:
+  - knowledge_id: framework.swot
+    name: SWOT Analysis
+    knowledge_type: FRAMEWORK
+    domain: marketing_strategy_planning
+    category: strategic_situation_analysis
+    description: Structured evaluation of internal Strengths/Weaknesses and external Opportunities/Threats.
+    definition: A 2x2 strategic diagnostic framework separating internal controllable factors from external market forces.
+    applicability:
+      - Comprehensive marketing strategy synthesis
+      - Executive strategic reports
+    prerequisites:
+      - Internal performance evidence (Strengths/Weaknesses)
+      - External market or competitor evidence (Opportunities/Threats)
+    limitations:
+      - Static snapshot; does not quantify financial impact or prioritize actions on its own.
+      - Should NOT be applied mechanically to simple KPI lookup queries.
+    source: Classic Strategic Management & Marketing Planning Literature
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    purpose: Synthesize internal performance drivers and external market risks/opportunities before strategy selection.
+    inputs:
+      - Internal KPIs and product/campaign rankings
+      - External competitor and market signals
+    steps:
+      - Identify verified internal Strengths from deterministic metrics.
+      - Identify verified internal Weaknesses and data gaps.
+      - Extract external Opportunities from verified market/search evidence (or flag if absent).
+      - Extract external Threats from competitive and execution risks.
+    outputs:
+      - Structured SWOT matrix with explicit evidence citations and confidence level.
+    assumptions:
+      - Internal and external factors can be cleanly separated.
+    examples:
+      - Executive Marketing Intelligence Report Section 7 SWOT
+    references:
+      - Kotler & Keller, Marketing Management
+
+  - knowledge_id: framework.stp
+    name: Segmentation, Targeting, and Positioning (STP)
+    knowledge_type: FRAMEWORK
+    domain: segmentation_targeting_positioning
+    category: strategic_marketing
+    description: Three-stage framework for dividing markets, selecting priority segments, and crafting brand/product positioning.
+    definition: Sequential process of market segmentation, target segment evaluation, and value proposition positioning.
+    applicability:
+      - Product launch and campaign audience strategy
+      - Creative messaging differentiation across segments
+    prerequisites:
+      - Segment attributes (e.g., age group, region, price tier)
+      - Product/brand differentiation evidence
+    limitations:
+      - Current synthetic schema provides demographic/regional/price_bin aggregates only, lacking behavioral/psychographic customer-level data.
+    source: Kotler & Keller, Marketing Management
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    purpose: Align product value propositions and channel messaging to distinct, addressable customer segments.
+    inputs:
+      - Demographic, regional, and price-tier sales breakdowns
+      - Brand guidelines and competitor positioning
+    steps:
+      - Segment the market along observable dimensions (price_bin, customer_age_group, region).
+      - Evaluate segment attractiveness using volume, ASP, and channel efficiency proxies.
+      - Define positioning and messaging hooks tailored to the chosen target segment.
+    outputs:
+      - Target segment definition and differentiated positioning statement.
+    assumptions:
+      - Observable demographic and price-tier differences correlate with distinct buyer needs.
+    examples:
+      - Differentiating flagship smartphone campaigns for Gen Z creators vs business professionals.
+    references:
+      - Kotler & Keller, Marketing Management

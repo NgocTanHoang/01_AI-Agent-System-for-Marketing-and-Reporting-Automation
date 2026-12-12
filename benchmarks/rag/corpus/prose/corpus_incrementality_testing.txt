@@ -1,0 +1,10 @@
+Nguyên tắc Kiểm chứng Incrementality (Tác động Tăng thêm Thuần) trong Marketing
+
+1. Phân biệt Tương quan và Nhân quả:
+Một chiến dịch có ROAS proxy cao chưa chắc đã tạo ra doanh thu tăng thêm thực sự (incremental revenue), bởi một phần khách hàng vốn đã có ý định mua hàng tự nhiên (organic demand).
+
+2. Thiết kế Thử nghiệm Đối chứng (Holdout Experiment):
+Để đo incrementality chuẩn xác, đội ngũ phân tích cần chia nhóm đối chứng (control/holdout group) không nhận quảng cáo và nhóm thử nghiệm (treatment group) cùng kỳ tại các khu vực hoặc tệp khách hàng tương đương.
+
+3. Chỉ số iROAS (Incremental ROAS):
+iROAS = (Doanh thu nhóm thử nghiệm - Doanh thu nhóm đối chứng) / Chi phí quảng cáo tăng thêm. Không nên tăng mạnh ngân sách một kênh chỉ dựa trên dữ liệu quan sát tổng hợp khi chưa có kiểm chứng holdout.

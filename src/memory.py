@@ -80,9 +80,19 @@ def init_memory_db(db_path: Optional[str] = None) -> None:
             CREATE INDEX IF NOT EXISTS idx_signals_resolved
             ON learning_signals(resolved, timestamp DESC)
         """)
+        _ensure_run_history_columns(conn)
 
         conn.commit()
     logger.info("✅ Memory DB initialized at: %s", path)
+
+
+def _ensure_run_history_columns(conn: sqlite3.Connection) -> None:
+    """Safely add additive columns to run_history if missing."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(run_history)").fetchall()}
+    if "pinned" not in cols:
+        conn.execute("ALTER TABLE run_history ADD COLUMN pinned INTEGER DEFAULT 0")
+    if "user_query" not in cols:
+        conn.execute("ALTER TABLE run_history ADD COLUMN user_query TEXT DEFAULT ''")
 
 
 # ---------------------------------------------------------------------------
@@ -267,6 +277,8 @@ def log_run(
     signals_written: int = 0,
     duration_seconds: float = 0.0,
     error_message: str = "",
+    user_query: str = "",
+    pinned: bool = False,
     db_path: Optional[str] = None,
 ) -> None:
     """Ghi lại metadata của một lần chạy pipeline."""
@@ -275,20 +287,105 @@ def log_run(
 
     try:
         with sqlite3.connect(path) as conn:
+            existing_pin = conn.execute(
+                "SELECT pinned FROM run_history WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            effective_pin = int(existing_pin[0]) if existing_pin is not None else int(pinned)
             conn.execute(
                 """
                 INSERT OR REPLACE INTO run_history
                 (run_id, market_topic, report_filename, report_length,
                  qa_passed, reflection_loops, signals_written,
-                 duration_seconds, error_message)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 duration_seconds, error_message, user_query, pinned)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     run_id, market_topic, report_filename, report_length,
                     int(qa_passed), reflection_loops, signals_written,
-                    duration_seconds, error_message,
+                    duration_seconds, error_message, user_query, effective_pin,
                 ),
             )
             conn.commit()
     except Exception as e:
         logger.error("Lỗi ghi run history: %s", e)
+
+
+def list_run_history_records(
+    *,
+    limit: int = 25,
+    q: Optional[str] = None,
+    status: Optional[str] = None,
+    pinned: Optional[bool] = None,
+    db_path: Optional[str] = None,
+) -> list[dict]:
+    """List persisted run_history rows with optional query/status/pinned filters."""
+    path = db_path or _default_memory_path()
+    init_memory_db(path)
+    clauses: list[str] = []
+    params: list[object] = []
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        clauses.append("(run_id LIKE ? OR market_topic LIKE ? OR user_query LIKE ? OR report_filename LIKE ?)")
+        params.extend([like, like, like, like])
+    if status and status.strip():
+        st = status.strip().upper()
+        if st == "FAILED":
+            clauses.append("(error_message IS NOT NULL AND error_message != '')")
+        elif st == "COMPLETED":
+            clauses.append("(error_message IS NULL OR error_message = '')")
+    if pinned is not None:
+        clauses.append("COALESCE(pinned, 0) = ?")
+        params.append(1 if pinned else 0)
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    safe_limit = min(max(int(limit), 1), 100)
+    with sqlite3.connect(path) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            f"""
+            SELECT run_id, market_topic, report_filename, report_length, qa_passed,
+                   signals_written, duration_seconds, error_message,
+                   COALESCE(user_query, '') AS user_query,
+                   COALESCE(pinned, 0) AS pinned,
+                   timestamp
+            FROM run_history
+            {where_sql}
+            ORDER BY COALESCE(pinned, 0) DESC, id DESC
+            LIMIT ?
+            """,
+            (*params, safe_limit),
+        ).fetchall()
+    return [
+        {
+            **dict(row),
+            "pinned": bool(row["pinned"]),
+            "status": "FAILED" if (row["error_message"] or "").strip() else "COMPLETED",
+        }
+        for row in rows
+    ]
+
+
+def set_run_pinned(
+    run_id: str,
+    pinned: bool,
+    *,
+    db_path: Optional[str] = None,
+) -> bool:
+    """Pin or unpin a run in memory.db."""
+    path = db_path or _default_memory_path()
+    init_memory_db(path)
+    with sqlite3.connect(path) as conn:
+        cur = conn.execute(
+            "UPDATE run_history SET pinned = ? WHERE run_id = ?",
+            (1 if pinned else 0, run_id),
+        )
+        if cur.rowcount == 0:
+            conn.execute(
+                """
+                INSERT INTO run_history (run_id, market_topic, pinned)
+                VALUES (?, '', ?)
+                """,
+                (run_id, 1 if pinned else 0),
+            )
+        conn.commit()
+    return True

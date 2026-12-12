@@ -11,18 +11,18 @@ from dotenv import load_dotenv
 SRC_DIR = Path(__file__).parent
 PROJECT_ROOT = SRC_DIR.parent
 CONFIG_DIR = PROJECT_ROOT / "config"
-DATA_DIR = PROJECT_ROOT / "data"
+
+load_dotenv(PROJECT_ROOT / ".env")
+load_dotenv(PROJECT_ROOT / ".env.local")
+
+DATA_DIR = PROJECT_ROOT / (os.getenv("DATA_DIR", "").strip() or "data")
 RAW_DATA_DIR = DATA_DIR / "raw"
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
-LOGS_DIR = PROJECT_ROOT / "logs"
+LOGS_DIR = PROJECT_ROOT / (os.getenv("LOGS_DIR", "").strip() or "logs")
 
 # Ensure directories exist
 for directory in [CONFIG_DIR, DATA_DIR, RAW_DATA_DIR, PROCESSED_DATA_DIR, LOGS_DIR]:
     directory.mkdir(parents=True, exist_ok=True)
-
-# Load environment variables
-load_dotenv(PROJECT_ROOT / ".env")
-load_dotenv(PROJECT_ROOT / ".env.local")
 
 
 def _is_truthy(value: str | None) -> bool:
@@ -40,6 +40,7 @@ def _resolve_database_path() -> Path:
     return Path(configured)
 
 # --- APP CONFIGURATION ---
+APP_VERSION = "1.0.0"
 DATABASE_PATH = _resolve_database_path()
 DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 HTTP_TIMEOUT = 30
@@ -60,7 +61,7 @@ NVIDIA_OPENAI_MODEL_NAME = os.getenv("NVIDIA_OPENAI_MODEL_NAME", "gpt-oss-120b v
 
 DEFAULT_PIPELINE_SETTINGS = {
     "pipeline": {
-        "market_topic": "Xu huong smartphone 2026 va thi truong AI Phone",
+        "market_topic": "Xu hướng smartphone 2026 và thị trường AI Phone",
         "report_prefix": "Smartphone_Strategic_Report",
         "feedback_signal_limit": 5,
         "feedback_lookback_days": 30,
@@ -115,14 +116,30 @@ DEFAULT_PIPELINE_SETTINGS = {
             {"role": "Chief Strategy Officer (CSO)", "tools": ["query_marketing_db", "save_report", "create_sales_chart", "signal_update"]},
         ],
         "tools": [
-            {"name": "search_internet", "type": "Web", "desc": "Tim kiem xu huong thi truong"},
-            {"name": "query_marketing_db", "type": "SQL", "desc": "Truy xuat du lieu read-only tu SQLite"},
-            {"name": "read_marketing_content", "type": "Content", "desc": "Doc tai lieu marketing noi bo"},
-            {"name": "save_report", "type": "Output", "desc": "Luu bao cao Markdown"},
-            {"name": "create_sales_chart", "type": "Chart", "desc": "Ve bieu do tu du lieu JSON"},
-            {"name": "signal_update", "type": "Learning", "desc": "Luu bai hoc chien luoc cho chu ky sau"},
+            {"name": "search_internet", "type": "Web", "desc": "Tìm kiếm xu hướng thị trường"},
+            {"name": "query_marketing_db", "type": "SQL", "desc": "Truy xuất dữ liệu read-only từ SQLite"},
+            {"name": "read_marketing_content", "type": "Content", "desc": "Đọc tài liệu marketing nội bộ"},
+            {"name": "save_report", "type": "Output", "desc": "Lưu báo cáo Markdown"},
+            {"name": "create_sales_chart", "type": "Chart", "desc": "Vẽ biểu đồ từ dữ liệu JSON"},
+            {"name": "signal_update", "type": "Learning", "desc": "Lưu bài học chiến lược cho chu kỳ sau"},
         ],
     },
+}
+
+DEFAULT_PIPELINE_SETTINGS["retrieval"] = {
+    "rag_v2_enabled": False,
+    "collection_name": "marketing_knowledge_v2",
+    "bm25_index_filename": "bm25_index_v2.json",
+    "retrieval_mode": "hybrid",
+    "dense_top_k": 20,
+    "bm25_top_k": 20,
+    "final_top_k": 5,
+    "rrf_k": 60,
+    "dense_weight": 0.5,
+    "bm25_weight": 0.5,
+    "max_chunks_per_source": 2,
+    "verification_filters": ["verified", "pending_review"],
+    "allow_partial_degradation": True,
 }
 
 # --- LOGGING CONFIGURATION ---
@@ -252,6 +269,58 @@ def validate_config():
             sys.exit(1)
 
     logger.info("Configuration validated successfully.")
+
+
+def validate_runtime_environment(
+    *,
+    settings: dict | None = None,
+    data_dir: Path | None = None,
+    database_path: Path | None = None,
+    mock_mode: bool | None = None,
+    rag_v2_enabled: bool | None = None,
+) -> dict:
+    """Validate runtime mode, provider credentials, RAG v2 readiness, and SQLite presence."""
+    cfg = settings or load_pipeline_settings()
+    base_data = Path(data_dir or DATA_DIR)
+    db_path = Path(database_path or DATABASE_PATH)
+
+    if mock_mode is None:
+        mock_mode = _is_truthy(os.getenv("ENABLE_MOCK_LLM", "true"))
+    if rag_v2_enabled is None:
+        raw_rag_env = os.getenv("RAG_V2_ENABLED")
+        if raw_rag_env is not None and raw_rag_env.strip():
+            rag_v2_enabled = _is_truthy(raw_rag_env)
+        else:
+            rag_v2_enabled = bool((cfg.get("retrieval") or {}).get("rag_v2_enabled", False))
+
+    has_any_key = any(
+        bool((os.getenv(k) or "").strip())
+        for k in ("NVIDIA_NIM_API_KEY", "NVIDIA_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "CEREBRAS_API_KEY")
+    )
+
+    warnings: list[str] = []
+    errors: list[str] = []
+
+    if not mock_mode and not has_any_key:
+        msg = "Live mode (ENABLE_MOCK_LLM=false) requires at least one LLM provider API key."
+        warnings.append(msg)
+        errors.append(msg)
+
+    if rag_v2_enabled and not (base_data / "knowledge_lifecycle.db").exists():
+        warnings.append("RAG v2 enabled but knowledge_lifecycle.db is missing. Run 'python -m src.rag.bootstrap'.")
+
+    if not db_path.exists():
+        errors.append(f"Marketing SQLite database not found at {db_path}.")
+
+    return {
+        "ok": len(errors) == 0,
+        "version": APP_VERSION,
+        "mode": "mock" if mock_mode else "live",
+        "rag_v2_enabled": rag_v2_enabled,
+        "has_provider_key": has_any_key,
+        "warnings": warnings,
+        "errors": errors,
+    }
 
 
 # Initialize a default logger for the module

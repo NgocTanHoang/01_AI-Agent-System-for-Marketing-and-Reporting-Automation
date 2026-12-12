@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements-web.txt ./
+COPY requirements-core.txt requirements-web.txt ./
 
 RUN pip install --upgrade pip \
     && pip install --no-cache-dir --default-timeout=1000 --no-deps torch --index-url https://download.pytorch.org/whl/cpu \
@@ -31,11 +31,10 @@ COPY src ./src
 COPY templates ./templates
 COPY config ./config
 COPY infra/healthcheck.py ./infra/healthcheck.py
-COPY infra/docker/start_backend.py ./infra/docker/start_backend.py
 
 RUN useradd --create-home --shell /bin/bash app \
-    && mkdir -p /app/data/raw /app/data/processed /app/data/chromadb /app/logs /app/infra /host-data/raw /host-data/processed /host-data/chromadb /host-data/logs \
-    && chown -R app:app /app/data /app/logs /app/infra /host-data
+    && mkdir -p /app/data/raw /app/data/processed /app/data/chromadb /app/logs \
+    && chown -R app:app /app/data /app/logs
 
 USER app
 
@@ -44,4 +43,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
   CMD ["python", "infra/healthcheck.py", "--mode", "web"]
 
-CMD ["python", "infra/docker/start_backend.py"]
+CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

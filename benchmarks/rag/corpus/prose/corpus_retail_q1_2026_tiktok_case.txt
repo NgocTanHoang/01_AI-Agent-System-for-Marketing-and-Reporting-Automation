@@ -1,0 +1,10 @@
+Case Study: Di Dong Viet Q1 2026 TikTok Trade-In Campaign for Flagship Smartphones
+
+Context:
+During Q1 2026 in Vietnam, Di Dong Viet ran a TikTok short-form video campaign promoting trade-in upgrades ("Thu cu doi moi") and 0% installment plans for flagship smartphones including Galaxy S26 Ultra and iPhone 17 Pro Max.
+
+Execution:
+Creative assets highlighted instant trade-in valuation, genuine warranty assurance ("Chinh hang"), and direct links to a validated checkout funnel with store pickup options in Hanoi and HCMC.
+
+Observed Outcomes & Caveats:
+Short-form video creatives featuring concrete cash-saving examples outperformed generic spec-only clips in conversion-to-reach ratio. Because the internal reporting table tracks planned campaign budget rather than audited ad-platform billing and lacks click telemetry, efficiency was evaluated using budget_per_conversion and roas_proxy rather than true ROI or CTR.

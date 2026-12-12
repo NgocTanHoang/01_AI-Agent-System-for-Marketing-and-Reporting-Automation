@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import Any
 
@@ -7,31 +7,31 @@ from src.core.schemas import Recommendation
 
 def format_currency(value: float | int | None) -> str:
     if value is None:
-        return "KhÃ´ng kháº£ dá»¥ng"
+        return "Không khả dụng"
     return f"{value:,.0f} VND"
 
 
 class ReportExportTool:
     REQUIRED_SECTIONS = [
-        "## 1. TÃ³m táº¯t Ä‘iá»u hÃ nh",
-        "## 2. Nguá»“n dá»¯ liá»‡u",
-        "## 3. Tá»•ng quan hiá»‡u quáº£ chiáº¿n dá»‹ch",
-        "## 4. PhÃ¢n tÃ­ch hiá»‡u quáº£ sáº£n pháº©m",
-        "## 5. TÃ­n hiá»‡u thá»‹ trÆ°á»ng vÃ  cÃ´ng nghá»‡",
-        "## 6. Diá»…n giáº£i cÃ¡c biá»ƒu Ä‘á»“ chÃ­nh",
-        "## 7. Insight chiáº¿n lÆ°á»£c",
-        "## 8. Chiáº¿n dá»‹ch Ä‘á» xuáº¥t",
-        "## 9. Káº¿ hoáº¡ch trá»ng tÃ¢m sáº£n pháº©m",
-        "## 10. Rá»§i ro vÃ  giá»›i háº¡n",
-        "## 11. HÃ nh Ä‘á»™ng tiáº¿p theo",
+        "## 1. Tóm tắt điều hành",
+        "## 2. Nguồn dữ liệu",
+        "## 3. Tổng quan hiệu quả chiến dịch",
+        "## 4. Phân tích hiệu quả sản phẩm",
+        "## 5. Tín hiệu thị trường và công nghệ",
+        "## 6. Diễn giải các biểu đồ chính",
+        "## 7. Insight chiến lược",
+        "## 8. Chiến dịch đề xuất",
+        "## 9. Kế hoạch trọng tâm sản phẩm",
+        "## 10. Rủi ro và giới hạn",
+        "## 11. Hành động tiếp theo",
     ]
 
     def report_meets_contract(self, report_markdown: str) -> bool:
         required_markers = self.REQUIRED_SECTIONS + [
             "### SWOT",
-            "- Má»©c Ä‘á»™ tin cáº­y:",
-            "- TÃ¡c Ä‘á»™ng ká»³ vá»ng:",
-            "- Háº¡ng má»¥c triá»ƒn khai:",
+            "- Mức độ tin cậy:",
+            "- Tác động kỳ vọng:",
+            "- Hạng mục triển khai:",
         ]
         return all(marker in report_markdown for marker in required_markers)
 
@@ -48,42 +48,42 @@ class ReportExportTool:
 
     def report_contract_prompt(self) -> str:
         recommended_campaign_block = [
-            "## 8. Chiáº¿n dá»‹ch Ä‘á» xuáº¥t",
-            "### <TÃªn chiáº¿n dá»‹ch 1>",
-            "- Tá»‡p má»¥c tiÃªu: ...",
-            "- Trá»ng tÃ¢m sáº£n pháº©m: ...",
-            "- KÃªnh triá»ƒn khai: ...",
-            "- Gá»£i Ã½ ngÃ¢n sÃ¡ch: ...",
-            "- KPI má»¥c tiÃªu: ...",
-            "- TÃ¡c Ä‘á»™ng ká»³ vá»ng: ...",
-            "- Luáº­n Ä‘iá»ƒm chiáº¿n lÆ°á»£c: ...",
-            "- Rá»§i ro chÃ­nh: ...",
-            "- Má»©c Ä‘á»™ tin cáº­y: ...",
-            "- Háº¡ng má»¥c triá»ƒn khai:",
+            "## 8. Chiến dịch đề xuất",
+            "### <Tên chiến dịch 1>",
+            "- Tệp mục tiêu: ...",
+            "- Trọng tâm sản phẩm: ...",
+            "- Kênh triển khai: ...",
+            "- Gợi ý ngân sách: ...",
+            "- KPI mục tiêu: ...",
+            "- Tác động kỳ vọng: ...",
+            "- Luận điểm chiến lược: ...",
+            "- Rủi ro chính: ...",
+            "- Mức độ tin cậy: ...",
+            "- Hạng mục triển khai:",
             "  - ...",
-            "### <TÃªn chiáº¿n dá»‹ch 2>",
-            "- Tá»‡p má»¥c tiÃªu: ...",
-            "- Trá»ng tÃ¢m sáº£n pháº©m: ...",
-            "- KÃªnh triá»ƒn khai: ...",
-            "- Gá»£i Ã½ ngÃ¢n sÃ¡ch: ...",
-            "- KPI má»¥c tiÃªu: ...",
-            "- TÃ¡c Ä‘á»™ng ká»³ vá»ng: ...",
-            "- Luáº­n Ä‘iá»ƒm chiáº¿n lÆ°á»£c: ...",
-            "- Rá»§i ro chÃ­nh: ...",
-            "- Má»©c Ä‘á»™ tin cáº­y: ...",
-            "- Háº¡ng má»¥c triá»ƒn khai:",
+            "### <Tên chiến dịch 2>",
+            "- Tệp mục tiêu: ...",
+            "- Trọng tâm sản phẩm: ...",
+            "- Kênh triển khai: ...",
+            "- Gợi ý ngân sách: ...",
+            "- KPI mục tiêu: ...",
+            "- Tác động kỳ vọng: ...",
+            "- Luận điểm chiến lược: ...",
+            "- Rủi ro chính: ...",
+            "- Mức độ tin cậy: ...",
+            "- Hạng mục triển khai:",
             "  - ...",
-            "### <TÃªn chiáº¿n dá»‹ch 3>",
-            "- Tá»‡p má»¥c tiÃªu: ...",
-            "- Trá»ng tÃ¢m sáº£n pháº©m: ...",
-            "- KÃªnh triá»ƒn khai: ...",
-            "- Gá»£i Ã½ ngÃ¢n sÃ¡ch: ...",
-            "- KPI má»¥c tiÃªu: ...",
-            "- TÃ¡c Ä‘á»™ng ká»³ vá»ng: ...",
-            "- Luáº­n Ä‘iá»ƒm chiáº¿n lÆ°á»£c: ...",
-            "- Rá»§i ro chÃ­nh: ...",
-            "- Má»©c Ä‘á»™ tin cáº­y: ...",
-            "- Háº¡ng má»¥c triá»ƒn khai:",
+            "### <Tên chiến dịch 3>",
+            "- Tệp mục tiêu: ...",
+            "- Trọng tâm sản phẩm: ...",
+            "- Kênh triển khai: ...",
+            "- Gợi ý ngân sách: ...",
+            "- KPI mục tiêu: ...",
+            "- Tác động kỳ vọng: ...",
+            "- Luận điểm chiến lược: ...",
+            "- Rủi ro chính: ...",
+            "- Mức độ tin cậy: ...",
+            "- Hạng mục triển khai:",
             "  - ...",
         ]
         lines = [
@@ -95,7 +95,7 @@ class ReportExportTool:
             "- Weaknesses: ...",
             "- Opportunities: ...",
             "- Threats: ...",
-            "- Má»©c Ä‘á»™ tin cáº­y: ...",
+            "- Mức độ tin cậy: ...",
             "",
             *recommended_campaign_block,
             "",
@@ -108,30 +108,30 @@ class ReportExportTool:
         weakest_product = metrics["worst_selling_product"]["name"]
         best_product = metrics["best_selling_product"]["name"]
         opportunities = (
-            "CÃ¡c tÃ­n hiá»‡u thá»‹ trÆ°á»ng gáº§n Ä‘Ã¢y liÃªn tá»¥c nháº¥n máº¡nh lá»£i Ã­ch AI vÃ  khÃ¡c biá»‡t hÃ³a camera trong phÃ¢n khÃºc smartphone."
+            "Các tín hiệu thị trường gần đây liên tục nhấn mạnh lợi ích AI và khác biệt hóa camera trong phân khúc smartphone."
             if search_results
-            else "CÆ¡ há»™i thá»‹ trÆ°á»ng tá»« nguá»“n bÃªn ngoÃ i Ä‘ang cÃ³ Ä‘á»™ tin cáº­y tháº¥p vÃ¬ lÆ°á»£t cháº¡y nÃ y khÃ´ng láº¥y Ä‘Æ°á»£c evidence web trá»±c tiáº¿p."
+            else "Cơ hội thị trường từ nguồn bên ngoài đang có độ tin cậy thấp vì lượt chạy này không lấy được evidence web trực tiếp."
         )
         return [
-            f"- Strengths: {best_product} Ä‘ang dáº«n Ä‘áº§u doanh sá»‘, Ä‘á»“ng thá»i {best_campaign.get('campaign_name', 'chiáº¿n dá»‹ch máº¡nh nháº¥t hiá»‡n táº¡i')} Ä‘ang Ä‘áº·t chuáº©n vá» hiá»‡u quáº£ ROI.",
-            f"- Weaknesses: {weakest_product} lÃ  SKU yáº¿u nháº¥t theo sáº£n lÆ°á»£ng; cÃ¡c chá»‰ sá»‘ CTR vÃ  CPC hiá»‡n chÆ°a cÃ³ trong schema dá»¯ liá»‡u.",
+            f"- Strengths: {best_product} đang dẫn đầu doanh số, đồng thời {best_campaign.get('campaign_name', 'chiến dịch mạnh nhất hiện tại')} đang đạt chuẩn về hiệu quả ROI (proxy).",
+            f"- Weaknesses: {weakest_product} là SKU yếu nhất theo sản lượng; các chỉ số CTR và CPC hiện chưa có trong schema dữ liệu.",
             f"- Opportunities: {opportunities}",
-            "- Threats: Biáº¿n Ä‘á»™ng nguá»“n tÃ¬m kiáº¿m, thiáº¿u telemetry paid-media chi tiáº¿t vÃ  nguy cÆ¡ creative fatigue cÃ³ thá»ƒ lÃ m giáº£m Ä‘á»™ cháº¯c cháº¯n khi má»Ÿ rá»™ng ngÃ¢n sÃ¡ch.",
+            "- Threats: Biến động nguồn tìm kiếm, thiếu telemetry paid-media chi tiết và nguy cơ creative fatigue có thể làm giảm độ chắc chắn khi mở rộng ngân sách.",
         ]
 
     def _build_confidence_level(self, search_results: list[dict[str, Any]], metrics: dict[str, Any]) -> str:
         if not search_results:
-            return "Trung bÃ¬nh tháº¥p - KPI ná»™i bá»™ Ä‘á»§ máº¡nh nhÆ°ng thiáº¿u evidence thá»‹ trÆ°á»ng bÃªn ngoÃ i trong lÆ°á»£t cháº¡y nÃ y."
+            return "Trung bình thấp - KPI nội bộ đủ mạnh nhưng thiếu evidence thị trường bên ngoài trong lượt chạy này."
         if metrics.get("CTR") is None or metrics.get("CPC") is None:
-            return "Trung bÃ¬nh - KPI thÆ°Æ¡ng máº¡i lÃ  dá»¯ liá»‡u táº¥t Ä‘á»‹nh nhÆ°ng chÆ°a cÃ³ chá»‰ sá»‘ click-level nhÆ° CTR vÃ  CPC trong schema."
-        return "Cao - CÃ³ Ä‘áº§y Ä‘á»§ KPI táº¥t Ä‘á»‹nh vÃ  tÃ­n hiá»‡u thá»‹ trÆ°á»ng bÃªn ngoÃ i."
+            return "Trung bình - KPI thương mại là dữ liệu tất định nhưng chưa có chỉ số click-level như CTR và CPC trong schema."
+        return "Cao - Có đầy đủ KPI tất định và tín hiệu thị trường bên ngoài."
 
     def _build_market_signal_lines(self, search_results: list[dict[str, Any]], agent_outputs: dict[str, str]) -> list[str]:
         if not search_results:
             return [
-                "- LÆ°á»£t cháº¡y nÃ y chÆ°a truy xuáº¥t Ä‘Æ°á»£c káº¿t quáº£ DDGS trá»±c tiáº¿p, nÃªn evidence thá»‹ trÆ°á»ng bÃªn ngoÃ i cÃ²n háº¡n cháº¿.",
-                "- Trong bá»‘i cáº£nh nÃ y, nÃªn dÃ¹ng xu hÆ°á»›ng KPI ná»™i bá»™ lÃ m Ä‘áº§u vÃ o quyáº¿t Ä‘á»‹nh chÃ­nh.",
-                "- NÃªn cháº¡y láº¡i pipeline khi káº¿t ná»‘i web search á»•n Ä‘á»‹nh trÆ°á»›c khi Ä‘iá»u chá»‰nh ngÃ¢n sÃ¡ch lá»›n theo xu hÆ°á»›ng thá»‹ trÆ°á»ng.",
+                "- Lượt chạy này chưa truy xuất được kết quả DDGS trực tiếp, nên evidence thị trường bên ngoài còn hạn chế.",
+                "- Trong bối cảnh này, nên dùng xu hướng KPI nội bộ làm đầu vào quyết định chính.",
+                "- Nên chạy lại pipeline khi kết nối web search ổn định trước khi điều chỉnh ngân sách lớn theo xu hướng thị trường.",
             ]
 
         lines = []
@@ -139,67 +139,93 @@ class ReportExportTool:
             snippet = item.get("snippet", "").strip()
             if len(snippet) > 220:
                 snippet = snippet[:217].rstrip() + "..."
-            title = item.get("title", "Nguá»“n chÆ°a Ä‘áº·t tÃªn").strip()
+            title = item.get("title", "Nguồn chưa đặt tên").strip()
             lines.append(f"- {title}: {snippet} ({item.get('url', '').strip()})")
 
         agent_summary = (agent_outputs.get("Market Research Agent") or "").strip()
         if agent_summary:
-            lines.append(f"- Tá»•ng há»£p phÃ¢n tÃ­ch: {agent_summary.splitlines()[0].lstrip('*- ').strip()}")
+            lines.append(f"- Tổng hợp phân tích thị trường: {agent_summary.splitlines()[0].lstrip('*- ').strip()}")
+        creative_summary = (agent_outputs.get("Creative Researcher Agent") or "").strip()
+        if creative_summary:
+            lines.append(f"- Định hướng sáng tạo marketing: {creative_summary.splitlines()[0].lstrip('*- ').strip()}")
         return lines
 
     def _build_executive_summary(self, metrics: dict[str, Any], recommendations: list[Recommendation]) -> list[str]:
         lead = recommendations[0] if recommendations else None
         return [
-            f"- Doanh thu Ä‘áº¡t {format_currency(metrics['revenue'])} tá»« {metrics['units_sold']:,} sáº£n pháº©m, vá»›i ROI {(metrics['ROI'] or 0):.2f}x vÃ  ROAS {(metrics['ROAS'] or 0):.2f}x.",
-            f"- {metrics['best_selling_product']['name']} lÃ  SKU chá»§ lá»±c rÃµ rÃ ng nháº¥t, trong khi {metrics['worst_selling_product']['name']} cáº§n Ä‘Æ°á»£c Æ°u tiÃªn xá»­ lÃ½ Ä‘á»ƒ giáº£m tháº¥t thoÃ¡t tÄƒng trÆ°á»Ÿng.",
-            f"- Æ¯u tiÃªn thÆ°Æ¡ng máº¡i ngay: {lead.campaign_name} qua kÃªnh {lead.channel}." if lead else "- Æ¯u tiÃªn thÆ°Æ¡ng máº¡i ngay: tÄƒng cÆ°á»ng cáº·p kÃªnh vÃ  SKU Ä‘ang cÃ³ hiá»‡u quáº£ tá»‘t nháº¥t.",
+            f"- Doanh thu đạt {format_currency(metrics['revenue'])} từ {metrics['units_sold']:,} sản phẩm (ASP: {format_currency(metrics.get('ASP'))}), với ROI proxy {(metrics['ROI'] or 0):.2f}x và ROAS proxy {(metrics['ROAS'] or 0):.2f}x.",
+            f"- {metrics['best_selling_product']['name']} là SKU chủ lực rõ ràng nhất, trong khi {metrics['worst_selling_product']['name']} cần được ưu tiên xử lý để giảm thất thoát tăng trưởng.",
+            f"- Ưu tiên thương mại ngay: {lead.campaign_name} qua kênh {lead.channel}." if lead else "- Ưu tiên thương mại ngay: tăng cường cặp kênh và SKU đang có hiệu quả tốt nhất.",
         ]
 
     def _build_campaign_overview(self, metrics: dict[str, Any]) -> list[str]:
         best = metrics["best_campaign"] or {}
         worst = metrics["worst_campaign"] or {}
         return [
-            f"- Chiáº¿n dá»‹ch máº¡nh nháº¥t: {best.get('campaign_name', 'N/A')} trÃªn kÃªnh {best.get('channel', 'N/A')} vá»›i ROI {best.get('roi', 0):.2f} vÃ  Ä‘iá»ƒm hiá»‡u quáº£ {best.get('campaign_success_score', 0)}.",
-            f"- Chiáº¿n dá»‹ch yáº¿u nháº¥t: {worst.get('campaign_name', 'N/A')} trÃªn kÃªnh {worst.get('channel', 'N/A')} vá»›i ROI {worst.get('roi', 0):.2f} vÃ  Ä‘iá»ƒm hiá»‡u quáº£ {worst.get('campaign_success_score', 0)}.",
-            "- NÃªn Æ°u tiÃªn chuyá»ƒn ngÃ¢n sÃ¡ch sang cÃ¡c kÃªnh cÃ³ chuyá»ƒn Ä‘á»•i tá»‘t hÆ¡n trÆ°á»›c khi gia tÄƒng tá»•ng chi tiÃªu.",
+            f"- Chiến dịch mạnh nhất: {best.get('campaign_name', 'N/A')} trên kênh {best.get('channel', 'N/A')} với ROI (proxy) {best.get('roi', 0):.2f} và điểm hiệu quả {best.get('campaign_success_score', 0)}.",
+            f"- Chiến dịch yếu nhất: {worst.get('campaign_name', 'N/A')} trên kênh {worst.get('channel', 'N/A')} với ROI (proxy) {worst.get('roi', 0):.2f} và điểm hiệu quả {worst.get('campaign_success_score', 0)}.",
+            "- Nên ưu tiên chuyển ngân sách sang các kênh có chuyển đổi tốt hơn trước khi gia tăng tổng chi tiêu.",
         ]
 
     def _build_product_analysis(self, metrics: dict[str, Any]) -> list[str]:
         top_products = list(metrics["product_units"].items())[:3]
-        leaders = ", ".join(f"{name} ({units} sáº£n pháº©m)" for name, units in top_products)
+        leaders = ", ".join(f"{name} ({units} sản phẩm)" for name, units in top_products)
         return [
-            f"- NhÃ³m sáº£n pháº©m dáº«n Ä‘áº§u hiá»‡n táº¡i: {leaders}.",
-            f"- SKU chá»§ lá»±c: {metrics['best_selling_product']['name']}; SKU cáº§n phá»¥c há»“i: {metrics['worst_selling_product']['name']}.",
-            f"- HÆ°á»›ng Æ°u tiÃªn danh má»¥c: {metrics['product_focus_recommendation']}",
+            f"- Nhóm sản phẩm dẫn đầu hiện tại: {leaders}.",
+            f"- SKU chủ lực: {metrics['best_selling_product']['name']}; SKU cần phục hồi: {metrics['worst_selling_product']['name']}.",
+            f"- Hướng ưu tiên danh mục: {metrics['product_focus_recommendation']}",
         ]
 
     def _build_chart_interpretation(self, metrics: dict[str, Any]) -> list[str]:
-        avg_selling_price = (metrics["revenue"] / metrics["units_sold"]) if metrics.get("units_sold") else None
+        avg_selling_price = metrics.get("ASP")
+        profit_proxy = metrics.get("revenue_minus_budget_proxy", metrics.get("profit"))
+        conv_reach = metrics.get("conversion_to_reach_ratio", metrics.get("conversion_rate"))
         return [
-            f"- Má»©c Ä‘á»™ táº­p trung doanh thu Ä‘ang á»Ÿ tráº¡ng thÃ¡i tÃ­ch cá»±c vá»›i tá»•ng doanh thu {format_currency(metrics['revenue'])} vÃ  lá»£i nhuáº­n {format_currency(metrics['profit'])}.",
-            f"- Tá»· lá»‡ chuyá»ƒn Ä‘á»•i hiá»‡n lÃ  {(metrics['conversion_rate'] or 0):.2%}; giÃ¡ bÃ¡n trung bÃ¬nh Æ°á»›c tÃ­nh Ä‘áº¡t {format_currency(avg_selling_price)}.",
-            f"- Äiá»ƒm hiá»‡u quáº£ chiáº¿n dá»‹ch trung bÃ¬nh lÃ  {metrics['campaign_success_score']['average']}, cho tháº¥y nÃªn má»Ÿ rá»™ng cÃ³ chá»n lá»c thay vÃ¬ tÄƒng chi tiÃªu Ä‘áº¡i trÃ .",
+            f"- Mức độ tập trung doanh thu đang ở trạng thái tích cực với tổng doanh thu {format_currency(metrics['revenue'])} và lợi nhuận proxy (doanh thu trừ ngân sách, chưa tính COGS) {format_currency(profit_proxy)}.",
+            f"- Tỷ lệ chuyển đổi trên reach (conversions / reach) hiện là {(conv_reach or 0):.2%}; giá bán trung bình (ASP) đạt {format_currency(avg_selling_price)}.",
+            f"- Điểm hiệu quả chiến dịch trung bình là {metrics['campaign_success_score']['average']}, cho thấy nên mở rộng có chọn lọc thay vì tăng chi tiêu đại trà.",
         ]
 
     def _build_strategic_insights(self, metrics: dict[str, Any], search_results: list[dict[str, Any]], recommendations: list[Recommendation]) -> list[str]:
-        message_theme = "AI vÃ  khÃ¡c biá»‡t hÃ³a camera" if search_results else "hiá»‡u quáº£ SKU chá»§ lá»±c vÃ  ká»· luáº­t chuyá»ƒn Ä‘á»•i"
+        message_theme = "AI và khác biệt hóa camera" if search_results else "hiệu quả SKU chủ lực và kỷ luật chuyển đổi"
         lead = recommendations[0] if recommendations else None
         return [
-            f"- TÄƒng trÆ°á»Ÿng nÃªn xoay quanh {metrics['best_selling_product']['name']} vÃ¬ Ä‘Ã¢y lÃ  SKU Ä‘ang dáº«n dáº¯t nhu cáº§u rÃµ rÃ ng nháº¥t mÃ  chÆ°a cáº§n tÄƒng chi tiÃªu toÃ n danh má»¥c.",
-            f"- Chá»§ Ä‘á» thÃ´ng Ä‘iá»‡p cÃ³ lá»±c nháº¥t hiá»‡n táº¡i lÃ  {message_theme}, dá»±a trÃªn tÃ­n hiá»‡u thá»‹ trÆ°á»ng vÃ  hiá»‡u quáº£ sáº£n pháº©m.",
-            f"- HÃ nh Ä‘á»™ng ngáº¯n háº¡n cÃ³ Ä‘á»™ cháº¯c cháº¯n cao nháº¥t: {lead.campaign_name}." if lead else "- HÃ nh Ä‘á»™ng ngáº¯n háº¡n cÃ³ Ä‘á»™ cháº¯c cháº¯n cao nháº¥t: cá»§ng cá»‘ cáº·p kÃªnh vÃ  SKU Ä‘ang dáº«n Ä‘áº§u.",
+            f"- Tăng trưởng nên xoay quanh {metrics['best_selling_product']['name']} vì đây là SKU đang dẫn dắt nhu cầu rõ ràng nhất mà chưa cần tăng chi tiêu toàn danh mục.",
+            f"- Chủ đề thông điệp có lực nhất hiện tại là {message_theme}, dựa trên tín hiệu thị trường và hiệu quả sản phẩm.",
+            f"- Hành động ngắn hạn có độ chắc chắn cao nhất: {lead.campaign_name}." if lead else "- Hành động ngắn hạn có độ chắc chắn cao nhất: củng cố cặp kênh và SKU đang dẫn đầu.",
         ]
 
     def _build_product_focus_plan(self, metrics: dict[str, Any], recommendations: list[Recommendation]) -> list[str]:
         lines = [
-            f"- Äáº©y máº¡nh {metrics['best_selling_product']['name']} nhÆ° SKU chá»§ lá»±c trÃªn cÃ¡c kÃªnh cÃ³ hiá»‡u quáº£ cao nháº¥t.",
-            f"- Kiá»ƒm soÃ¡t rá»§i ro suy giáº£m cá»§a {metrics['worst_selling_product']['name']} báº±ng thá»­ nghiá»‡m Æ°u Ä‘Ã£i vÃ  audience test cÃ³ giá»›i háº¡n.",
+            f"- Đẩy mạnh {metrics['best_selling_product']['name']} như SKU chủ lực trên các kênh có hiệu quả cao nhất.",
+            f"- Kiểm soát rủi ro suy giảm của {metrics['worst_selling_product']['name']} bằng thử nghiệm ưu đãi và audience test có giới hạn.",
         ]
         if len(recommendations) >= 2:
-            lines.append(f"- TrÃ¬nh tá»± triá»ƒn khai nÃªn báº¯t Ä‘áº§u vá»›i {recommendations[0].campaign_name}, sau Ä‘Ã³ Ä‘áº¿n {recommendations[1].campaign_name}.")
+            lines.append(f"- Trình tự triển khai nên bắt đầu với {recommendations[0].campaign_name}, sau đó đến {recommendations[1].campaign_name}.")
         elif recommendations:
-            lines.append(f"- Æ¯u tiÃªn triá»ƒn khai Ä‘áº§u tiÃªn: {recommendations[0].campaign_name}.")
+            lines.append(f"- Ưu tiên triển khai đầu tiên: {recommendations[0].campaign_name}.")
         return lines
+
+    @staticmethod
+    def _collect_structured_caveat_lines(structured_outputs: dict[str, dict[str, Any]] | None) -> list[str]:
+        if not structured_outputs:
+            return []
+        seen: set[str] = set()
+        notes: list[str] = []
+        for payload in structured_outputs.values():
+            if not isinstance(payload, dict):
+                continue
+            for field in ("assumptions", "missing_information"):
+                values = payload.get(field) or []
+                if isinstance(values, list):
+                    for item in values:
+                        text = str(item).strip()
+                        if text and text not in seen:
+                            seen.add(text)
+                            notes.append(text)
+        if not notes:
+            return []
+        return [f"- Ghi chú giả định & dữ liệu thiếu từ phân tích có cấu trúc: {'; '.join(notes[:6])}."]
 
     def build_report(
         self,
@@ -208,55 +234,58 @@ class ReportExportTool:
         agent_outputs: dict[str, str],
         search_results: list[dict[str, Any]],
         recommendations: list[Recommendation],
+        structured_outputs: dict[str, dict[str, Any]] | None = None,
+        citations: list[dict[str, Any]] | None = None,
+        abstention: dict[str, Any] | None = None,
     ) -> str:
         lines = [
             "# AI Marketing Intelligence Report",
             "",
-            "## 1. TÃ³m táº¯t Ä‘iá»u hÃ nh",
+            "## 1. Tóm tắt điều hành",
             *self._build_executive_summary(metrics, recommendations),
             "",
-            "## 2. Nguá»“n dá»¯ liá»‡u",
-            "- CÆ¡ sá»Ÿ dá»¯ liá»‡u SQLite marketing: sales, marketing_campaigns, social_sentiment, competitor_products, sales_performance",
-            f"- MÃ£ lÆ°á»£t cháº¡y pipeline: `{run_id}`",
-            f"- Sá»‘ káº¿t quáº£ DDGS thu Ä‘Æ°á»£c: {len(search_results)}",
+            "## 2. Nguồn dữ liệu",
+            "- Cơ sở dữ liệu SQLite marketing: sales, marketing_campaigns, social_sentiment, competitor_products, sales_performance",
+            f"- Mã lượt chạy pipeline: `{run_id}`",
+            f"- Số kết quả DDGS thu được: {len(search_results)}",
             "",
-            "## 3. Tá»•ng quan hiá»‡u quáº£ chiáº¿n dá»‹ch",
+            "## 3. Tổng quan hiệu quả chiến dịch",
             *self._build_campaign_overview(metrics),
             "",
-            "## 4. PhÃ¢n tÃ­ch hiá»‡u quáº£ sáº£n pháº©m",
+            "## 4. Phân tích hiệu quả sản phẩm",
             *self._build_product_analysis(metrics),
             "",
-            "## 5. TÃ­n hiá»‡u thá»‹ trÆ°á»ng vÃ  cÃ´ng nghá»‡",
+            "## 5. Tín hiệu thị trường và công nghệ",
             *self._build_market_signal_lines(search_results, agent_outputs),
             "",
-            "## 6. Diá»…n giáº£i cÃ¡c biá»ƒu Ä‘á»“ chÃ­nh",
+            "## 6. Diễn giải các biểu đồ chính",
             *self._build_chart_interpretation(metrics),
             "",
-            "## 7. Insight chiáº¿n lÆ°á»£c",
+            "## 7. Insight chiến lược",
             *self._build_strategic_insights(metrics, search_results, recommendations),
             "",
             "### SWOT",
             *self._build_swot(metrics, search_results),
             "",
-            f"- Má»©c Ä‘á»™ tin cáº­y: {self._build_confidence_level(search_results, metrics)}",
+            f"- Mức độ tin cậy: {self._build_confidence_level(search_results, metrics)}",
             "",
-            "## 8. Chiáº¿n dá»‹ch Ä‘á» xuáº¥t",
+            "## 8. Chiến dịch đề xuất",
         ]
 
         for recommendation in recommendations:
             lines.extend(
                 [
                     f"### {recommendation.campaign_name}",
-                    f"- Tá»‡p má»¥c tiÃªu: {recommendation.target_audience}",
-                    f"- Trá»ng tÃ¢m sáº£n pháº©m: {recommendation.product_focus}",
-                    f"- KÃªnh triá»ƒn khai: {recommendation.channel}",
-                    f"- Gá»£i Ã½ ngÃ¢n sÃ¡ch: {recommendation.budget_suggestion}",
-                    f"- KPI má»¥c tiÃªu: {recommendation.kpi_target}",
-                    f"- TÃ¡c Ä‘á»™ng ká»³ vá»ng: {recommendation.expected_impact}",
-                    f"- Luáº­n Ä‘iá»ƒm chiáº¿n lÆ°á»£c: {recommendation.rationale}",
-                    f"- Rá»§i ro chÃ­nh: {recommendation.risk}",
-                    f"- Má»©c Ä‘á»™ tin cáº­y: {recommendation.confidence_level}",
-                    "- Háº¡ng má»¥c triá»ƒn khai:",
+                    f"- Tệp mục tiêu: {recommendation.target_audience}",
+                    f"- Trọng tâm sản phẩm: {recommendation.product_focus}",
+                    f"- Kênh triển khai: {recommendation.channel}",
+                    f"- Gợi ý ngân sách: {recommendation.budget_suggestion}",
+                    f"- KPI mục tiêu: {recommendation.kpi_target}",
+                    f"- Tác động kỳ vọng: {recommendation.expected_impact}",
+                    f"- Luận điểm chiến lược: {recommendation.rationale}",
+                    f"- Rủi ro chính: {recommendation.risk}",
+                    f"- Mức độ tin cậy: {recommendation.confidence_level}",
+                    "- Hạng mục triển khai:",
                 ]
             )
             lines.extend([f"  - {item}" for item in recommendation.action_items])
@@ -264,25 +293,41 @@ class ReportExportTool:
 
         lines.extend(
             [
-                "## 9. Káº¿ hoáº¡ch trá»ng tÃ¢m sáº£n pháº©m",
+                "## 9. Kế hoạch trọng tâm sản phẩm",
                 *self._build_product_focus_plan(metrics, recommendations),
                 "",
-                "## 10. Rá»§i ro vÃ  giá»›i háº¡n",
-                "- Chá»‰ sá»‘ CTR vÃ  CPC chÆ°a kháº£ dá»¥ng vÃ¬ schema hiá»‡n táº¡i chÆ°a cÃ³ trÆ°á»ng click hoáº·c impression.",
-                f"- Lá»£i nhuáº­n Ä‘ang Ä‘Æ°á»£c tÃ­nh theo cÃ´ng thá»©c doanh thu trá»« tá»•ng chi marketing ({format_currency(metrics['total_marketing_spend'])}); hiá»‡n chÆ°a cÃ³ dá»¯ liá»‡u giÃ¡ vá»‘n sáº£n pháº©m.",
-                "- Market research phá»¥ thuá»™c vÃ o DDGS nÃªn cÃ³ thá»ƒ thiáº¿u tÃ­n hiá»‡u náº¿u nhÃ  cung cáº¥p bá»‹ giá»›i háº¡n hoáº·c máº¡ng khÃ´ng á»•n Ä‘á»‹nh.",
+                "## 10. Rủi ro và giới hạn",
+                "- Chỉ số CTR, CPC, AOV (thiếu order_id), lợi nhuận ròng/ROI thực tế (thiếu giá vốn COGS) và CPA thực tế hiện chưa khả dụng trong schema.",
+                f"- Chỉ số lợi nhuận/ROI đang hiển thị là proxy (doanh thu trừ ngân sách chiến dịch {format_currency(metrics['total_marketing_spend'])}, chưa trừ giá vốn COGS).",
+                "- Tỷ lệ chuyển đổi được tính theo conversions / cumulative reach trong vòng đời chiến dịch (khác với click CVR hoặc session CVR).",
+                "- Market research phụ thuộc vào DDGS nên có thể thiếu tín hiệu nếu nhà cung cấp bị giới hạn hoặc mạng không ổn định.",
+                *self._collect_structured_caveat_lines(structured_outputs),
                 "",
-                "## 11. HÃ nh Ä‘á»™ng tiáº¿p theo",
-                "1. XÃ¡c nháº­n tá»“n kho vÃ  nÄƒng lá»±c sÃ¡ng táº¡o trÆ°á»›c khi dá»‹ch chuyá»ƒn ngÃ¢n sÃ¡ch sang Ä‘á» xuáº¥t SKU chá»§ lá»±c.",
-                "2. Bá»• sung trÆ°á»ng click vÃ  impression vÃ o schema chiáº¿n dá»‹ch Ä‘á»ƒ nÃ¢ng CTR vÃ  CPC thÃ nh chá»‰ sá»‘ háº¡ng nháº¥t.",
-                "3. Cháº¡y láº¡i pipeline sau Ä‘á»£t dá»¯ liá»‡u paid-media vÃ  sales tiáº¿p theo Ä‘á»ƒ xÃ¡c nháº­n liá»‡u vá»‹ trÃ­ dáº«n Ä‘áº§u ROI cÃ³ cÃ²n Ä‘Æ°á»£c duy trÃ¬ hay khÃ´ng.",
+                "## 11. Hành động tiếp theo",
+                "1. Xác nhận tồn kho và năng lực sáng tạo trước khi dịch chuyển ngân sách sang đề xuất SKU chủ lực.",
+                "2. Bổ sung trường click và impression vào schema chiến dịch để nâng CTR và CPC thành chỉ số hạng nhất.",
+                "3. Chạy lại pipeline sau đợt dữ liệu paid-media và sales tiếp theo để xác nhận liệu vị trí dẫn đầu ROI (proxy) có còn được duy trì hay không.",
             ]
         )
 
         if search_results:
-            lines.extend(["", "### Ghi chÃº nguá»“n DDGS"])
+            lines.extend(["", "### Ghi chú nguồn DDGS"])
             for item in search_results[:5]:
-                lines.append(f"- [{item['title']}]({item['url']}) - truy xuáº¥t lÃºc {item['retrieved_at']}")
+                lines.append(f"- [{item['title']}]({item['url']}) - truy xuất lúc {item['retrieved_at']}")
+
+        if citations or abstention:
+            lines.extend(["", "## Verified Evidence & Citations"])
+            if abstention:
+                lines.append(
+                    f"- Abstention Status: `{abstention.get('status', 'UNKNOWN')}` "
+                    f"(can_answer={abstention.get('can_answer')}, hybrid_sql_preserved={abstention.get('hybrid_sql_preserved', False)})"
+                )
+                for miss in (abstention.get("missing_information") or [])[:5]:
+                    lines.append(f"- Knowledge Gap: {miss}")
+            for cit in (citations or [])[:12]:
+                lines.append(
+                    f"- [{cit.get('citation_id')}] {cit.get('source_title') or cit.get('source_id')} "
+                    f"(source=`{cit.get('source_id')}`, type=`{cit.get('source_type')}`, status=`{cit.get('verification_status')}`)"
+                )
 
         return "\n".join(lines)
-

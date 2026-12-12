@@ -6,17 +6,30 @@ import app as app_module
 from src.init_db import init_db
 from src.core.pipeline import CorePipelineService
 from src.core.repository import DatabaseTool
+from src.vector_db import BrandKnowledgeDB, SimpleHashEmbeddingFunction
 
 
 def build_test_service(tmp_path, monkeypatch):
     db_path = tmp_path / "marketing.db"
     processed_dir = tmp_path / "processed"
     processed_dir.mkdir()
+    chroma_dir = tmp_path / "chromadb"
+    content_dir = tmp_path / "marketing_content"
+    content_dir.mkdir()
     init_db(str(db_path))
     monkeypatch.setenv("ENABLE_MOCK_LLM", "true")
     monkeypatch.setenv("DDGS_ENABLED", "false")
     repo = DatabaseTool(db_path=db_path, processed_dir=processed_dir)
-    service = CorePipelineService(repository=repo)
+    kb = BrandKnowledgeDB(
+        db_path=str(chroma_dir),
+        content_dir=str(content_dir),
+        embedding_fn=SimpleHashEmbeddingFunction(),
+    )
+    service = CorePipelineService(
+        repository=repo,
+        knowledge_db=kb,
+        memory_db_path=tmp_path / "memory.db",
+    )
     monkeypatch.setattr(app_module, "DATABASE_PATH", db_path)
     monkeypatch.setattr(app_module, "PROCESSED_DATA_DIR", processed_dir)
     monkeypatch.setattr(app_module, "REPOSITORY", repo)

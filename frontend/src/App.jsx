@@ -1,300 +1,284 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { Link, useLocation } from "react-router-dom"
 import { marked } from "marked"
+import {
+  Activity,
+  BarChart3,
+  BookOpen,
+  Bot,
+  PanelLeft,
+  PanelRight,
+  PenTool,
+  Pin,
+  PinOff,
+  Plus,
+  RotateCcw,
+  Search,
+  Send,
+  Settings as SettingsIcon,
+  Target,
+  TrendingUp,
+} from "lucide-react"
 import { api, buildStreamUrl } from "./api/api"
+import { sanitizeHtml } from "./utils/sanitizeHtml"
+import { resolveActualModelInfo } from "./utils/formatters"
+import { cleanAssistantMarkdown } from "./utils/textSanitizers"
+import {
+  LEFT_MAX_WIDTH,
+  LEFT_MIN_WIDTH,
+  RIGHT_MAX_WIDTH,
+  RIGHT_MIN_WIDTH,
+  useResizablePanels,
+} from "./hooks/useResizablePanels"
 import TelemetryPanel from "./components/TelemetryPanel"
+import AbstentionBanner from "./components/AbstentionBanner"
+import ToastContainer from "./components/ToastContainer"
+import ThemeToggleButton from "./components/ThemeToggleButton"
+import ResizeHandle from "./components/ResizeHandle"
 
 marked.setOptions({
   breaks: true,
   gfm: true,
 })
 
-const PROMPT_CHIPS = [
+const BUSINESS_TASK_CARDS = [
   {
-    icon: "📊",
-    label: "Phan tich KPI va ngan sach",
-    prompt: "Phan tich KPI chien dich co ROI cao nhat va de xuat tai phan bo ngan sach.",
+    title: "Chẩn đoán Doanh thu & Kênh",
+    description: "Phân tích doanh thu, ASP theo 5 vùng và hiệu quả ngân sách 8 kênh truyền thông.",
+    prompt: "Phân tích doanh thu, ASP theo 5 vùng và hiệu quả ngân sách 8 kênh truyền thông.",
+    icon: TrendingUp,
   },
   {
-    icon: "📑",
-    label: "Tra cuu cam nang thuong hieu",
-    prompt: "Tra cuu brand guideline cho campaign flagship va goi y messaging phu hop.",
+    title: "Định vị & Cạnh tranh Flagship",
+    description: "So sánh giá bán, điểm mạnh yếu của các dòng flagship hiện tại với đối thủ và đề xuất chiến thuật.",
+    prompt: "So sánh giá bán, điểm mạnh yếu của các dòng flagship hiện tại với đối thủ và đề xuất chiến thuật.",
+    icon: Target,
   },
   {
-    icon: "💡",
-    label: "Lap brief marketing",
-    prompt: "Ket hop du lieu doanh thu voi insight noi bo de viet brief marketing bang tieng Viet.",
+    title: "Lập Campaign Brief & Messaging",
+    description: "Tra cứu brand guideline cho chiến dịch flagship và gợi ý 3 thông điệp truyền thông phù hợp.",
+    prompt: "Tra cứu brand guideline cho chiến dịch flagship và gợi ý 3 thông điệp truyền thông phù hợp.",
+    icon: PenTool,
+  },
+  {
+    title: "Báo cáo Điều hành Tổng hợp",
+    description: "Tổng hợp tình hình kinh doanh, tín hiệu thị trường và đề xuất phân bổ ngân sách quý tới.",
+    prompt: "Tổng hợp tình hình kinh doanh, tín hiệu thị trường và đề xuất phân bổ ngân sách quý tới.",
+    icon: BarChart3,
   },
 ]
 
-const TOOL_LABELS = {
-  vector: ["Tra cuu vector", "Kiem soat SQL (An toan)", "DuckDuckGo"],
-  sql: ["Kiem soat SQL (An toan)", "DuckDuckGo"],
-  hybrid: ["Tra cuu vector", "Kiem soat SQL (An toan)", "DuckDuckGo"],
-}
-
 const CHAT_PLACEHOLDER =
-  "Nhap yeu cau phan tich chien dich, tra cuu guideline hoac tao brief marketing."
+  "Đặt câu hỏi kinh doanh, tra cứu brand guideline hoặc yêu cầu lập báo cáo..."
 
 function parseMarkdown(content) {
-  return marked.parse(content || "")
+  const cleaned = cleanAssistantMarkdown(content)
+  if (!cleaned) return ""
+  return sanitizeHtml(marked.parse(cleaned))
 }
 
-function buildProcessSteps(status, routeTrace) {
-  const currentStatus = status?.status || "IDLE"
-  const agents = status?.agent_status || []
-  const completedAgents = agents.filter((agent) => agent.status === "completed").length
-  const routeDone = Boolean(routeTrace?.route)
-  const evidenceReady = Boolean(routeTrace?.sql_evidence || routeTrace?.vector_evidence)
-  const synthesisReady = completedAgents >= 5
-  const reportReady = currentStatus === "COMPLETED"
-
-  return [
-    {
-      key: "routing",
-      label: "Dinh tuyen yeu cau",
-      percent: routeDone ? 25 : currentStatus === "RUNNING" ? 10 : 0,
-      state: routeDone ? "done" : currentStatus === "RUNNING" ? "active" : "idle",
-    },
-    {
-      key: "retrieval",
-      label: "Truy xuat du lieu",
-      percent: evidenceReady ? 50 : routeDone ? 32 : 0,
-      state: evidenceReady ? "done" : routeDone ? "active" : "idle",
-    },
-    {
-      key: "synthesis",
-      label: "Tong hop da tac nhan",
-      percent: synthesisReady ? 75 : completedAgents > 0 ? 57 : 0,
-      state: synthesisReady ? "done" : completedAgents > 0 ? "active" : "idle",
-    },
-    {
-      key: "done",
-      label: "Hoan tat",
-      percent: reportReady ? 100 : currentStatus === "RUNNING" ? 84 : 0,
-      state: reportReady ? "done" : currentStatus === "RUNNING" ? "active" : "idle",
-    },
-  ]
-}
-
-function collectSearchSources(routeTrace) {
-  const sources = []
-
-  if (routeTrace?.sql_query) {
-    sources.push(`SQL: ${routeTrace.sql_query}`)
-  }
-
-  const vectorEvidence = routeTrace?.vector_evidence || ""
-  vectorEvidence
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.includes("Nguon:") || line.includes("Source:") || line.includes("Ngu"))
-    .forEach((line) => {
-      const normalized = line.replace("Nguon:", "").replace("Source:", "").trim()
-      if (normalized && !sources.includes(normalized)) {
-        sources.push(normalized)
-      }
+function formatRunDate(value) {
+  if (!value) return ""
+  try {
+    return new Date(value).toLocaleString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
     })
-
-  return sources.slice(0, 10)
+  } catch {
+    return ""
+  }
 }
 
-function summarizeCompletion(routeTrace) {
-  const routeLabel = routeTrace?.route ? `Luong xu ly: ${routeTrace.route}.` : ""
-  return `Tac vu da hoan tat. ${routeLabel} Theo doi telemetry o panel ben phai va tiep tuc dua lenh neu can.`
-}
-
-function ThemeToggle({ theme, onToggle }) {
-  return (
-    <button type="button" className="icon-toggle" onClick={onToggle} aria-label="Chuyen che do giao dien">
-      <span>{theme === "light" ? "🌙" : "☀️"}</span>
-    </button>
-  )
-}
-
-function ChatBubble({ message }) {
+function ChatBubble({ message, onOpenCitations, onOpenAgents }) {
   const rendered = useMemo(() => parseMarkdown(message.markdown), [message.markdown])
 
+  if (message.role === "user") {
+    return (
+      <article className="flex w-full justify-end">
+        <div className="max-w-[78%] rounded-xl border border-accent/30 bg-accent-soft px-4 py-2.5 text-sm leading-relaxed text-ink-primary">
+          <p className="whitespace-pre-wrap">{message.text}</p>
+        </div>
+      </article>
+    )
+  }
+
+  const isThinking = message.id?.startsWith("thinking-")
+  const citationCount = message.citations?.length || 0
+
   return (
-    <article className={`message-row ${message.role === "user" ? "message-user" : "message-assistant"}`}>
-      <div className="message-card">
-        {message.text ? <p className="message-text">{message.text}</p> : null}
-        {message.markdown ? (
-          <div className="report-preview chat-markdown" dangerouslySetInnerHTML={{ __html: rendered }} />
+    <article className="flex w-full justify-start">
+      <div className="w-full max-w-[92%] rounded-xl border border-line bg-surface p-4 space-y-3">
+        {message.text ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm leading-relaxed text-ink-secondary whitespace-pre-wrap">{message.text}</p>
+            {isThinking ? (
+              <button
+                type="button"
+                onClick={onOpenAgents}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1 text-xs font-medium text-ink-primary hover:border-accent/40 transition-colors motion-reduce:transition-none"
+              >
+                <Bot className="w-3.5 h-3.5 text-accent-text" />
+                <span>Xem tiến trình AI</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {message.abstention ? <AbstentionBanner abstention={message.abstention} /> : null}
+
+        {rendered ? (
+          <div className="report-preview markdown-prose" dangerouslySetInnerHTML={{ __html: rendered }} />
+        ) : null}
+
+        {!isThinking ? (
+          <div className="pt-2 border-t border-line flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenCitations?.(message)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink-primary hover:border-accent/40 transition-colors motion-reduce:transition-none"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-accent-text" />
+              <span>Nguồn & Trích dẫn ({citationCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenAgents?.()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink-primary hover:border-accent/40 transition-colors motion-reduce:transition-none"
+            >
+              <Bot className="w-3.5 h-3.5 text-accent-text" />
+              <span>Nhật ký Tác nhân</span>
+            </button>
+          </div>
         ) : null}
       </div>
     </article>
   )
 }
 
-function ProcessPanel({ status, routeTrace }) {
-  const processSteps = useMemo(() => buildProcessSteps(status, routeTrace), [status, routeTrace])
-  const progressPercent = processSteps.reduce((max, step) => Math.max(max, step.percent), 0)
+function SessionSidebar({
+  width,
+  recentRuns = [],
+  activeRunId,
+  onNewSession,
+  onReopenRun,
+  onTogglePin,
+}) {
+  const [searchQuery, setSearchQuery] = useState("")
 
-  return (
-    <section className="sidebar-section">
-      <div className="sidebar-section-head">
-        <h3>Tien do xu ly</h3>
-        <span>{progressPercent}%</span>
-      </div>
-      <div className="progress-rail">
-        <span style={{ width: `${progressPercent}%` }} />
-      </div>
-      <div className="process-steps">
-        {processSteps.map((step) => (
-          <div key={step.key} className={`process-step process-${step.state}`}>
-            <div className="process-step-top">
-              <span>{step.label}</span>
-              <strong>{step.percent}%</strong>
-            </div>
-            <div className="process-step-bar">
-              <span style={{ width: `${step.percent}%` }} />
-            </div>
+  const filteredRuns = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return recentRuns
+    return recentRuns.filter(
+      (run) =>
+        String(run.user_query || "").toLowerCase().includes(q) ||
+        String(run.run_id || "").toLowerCase().includes(q),
+    )
+  }, [recentRuns, searchQuery])
+
+  const pinnedRuns = useMemo(() => filteredRuns.filter((r) => Boolean(r.pinned)), [filteredRuns])
+  const regularRuns = useMemo(() => filteredRuns.filter((r) => !r.pinned), [filteredRuns])
+
+  const renderRunItem = (run) => {
+    const isActive = activeRunId && activeRunId === run.run_id
+    const title = run.user_query?.trim() || `Phiên phân tích #${run.run_id}`
+    const timeLabel = formatRunDate(run.timestamp || run.completed_at || run.started_at)
+
+    return (
+      <div
+        key={run.run_id}
+        className={`group flex items-start gap-1.5 rounded-lg border p-2 transition-colors motion-reduce:transition-none ${
+          isActive
+            ? "border-accent/40 bg-accent-soft"
+            : "border-line bg-elevated/70 hover:border-accent/30 hover:bg-elevated"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => onReopenRun?.(run.run_id)}
+          className="flex-1 min-w-0 text-left"
+        >
+          <p className="text-xs font-medium text-ink-primary line-clamp-2 leading-snug">{title}</p>
+          <div className="mt-1 flex items-center gap-2 text-[10px] text-ink-muted tabular-nums">
+            <span className="font-mono">#{run.run_id}</span>
+            {timeLabel ? <span>• {timeLabel}</span> : null}
           </div>
-        ))}
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onTogglePin?.(run.run_id, !run.pinned)
+          }}
+          aria-label={run.pinned ? "Bỏ ghim phiên" : "Ghim phiên"}
+          title={run.pinned ? "Bỏ ghim" : "Ghim phiên"}
+          className={`shrink-0 rounded p-1 transition-colors ${
+            run.pinned
+              ? "text-tone-warning-text hover:bg-surface"
+              : "text-ink-muted opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-surface hover:text-ink-primary"
+          }`}
+        >
+          {run.pinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
+        </button>
       </div>
-    </section>
-  )
-}
-
-function buildCallStatus({ busy, error, status, modelInfo }) {
-  if (error || status?.status === "FAILED") {
-    return { label: "Loi / Dang fallback...", tone: "error" }
+    )
   }
-  if (busy || status?.status === "RUNNING") {
-    return { label: "Dang xu ly cuoc goi (SSE)...", tone: "warning" }
-  }
-  const providerReady = modelInfo?.primary_model?.api_connected || modelInfo?.backup_provider?.api_connected
-  if (providerReady || status?.status === "COMPLETED" || status?.status === "IDLE") {
-    return { label: "San sang", tone: "ready" }
-  }
-  return { label: "Cho cau hinh mo hinh", tone: "warning" }
-}
-
-function ControlSidebar({ status, routeTrace, modelInfo, health, busy, error }) {
-  const completedAgents = (status?.agent_status || []).filter((agent) => agent.status === "completed")
-  const lastAgent = completedAgents[completedAgents.length - 1]
-  const latencyMs = lastAgent?.latency_ms ?? null
-  const activeTools = TOOL_LABELS[routeTrace?.route] || ["Kiem soat SQL (An toan)", "DuckDuckGo"]
-  const sources = useMemo(() => collectSearchSources(routeTrace), [routeTrace])
-  const vectorDb = health?.vector_db || {}
-  const sqliteStatus = health?.sqlite || {}
-  const callStatus = buildCallStatus({ busy, error, status, modelInfo })
-  const modelProvider =
-    lastAgent?.provider || modelInfo?.primary_model?.provider || modelInfo?.backup_provider?.provider || "Fallback"
-  const modelName =
-    lastAgent?.model || modelInfo?.primary_model?.name || modelInfo?.backup_provider?.name || "Chua cau hinh"
 
   return (
-    <aside className="control-sidebar">
-      <div className="sidebar-header">
-        <div className="sidebar-header-copy">
-          <p className="sidebar-kicker">Giam sat he thong</p>
-          <h2>GIAM SAT HE THONG</h2>
+    <aside
+      style={{ width: `${width}px` }}
+      className="hidden lg:flex lg:flex-col shrink-0 h-full border-r border-line bg-surface overflow-hidden"
+      aria-label="Lịch sử phiên phân tích"
+    >
+      <div className="p-3.5 border-b border-line space-y-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={onNewSession}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white hover:bg-accent-hover transition-colors motion-reduce:transition-none"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Phân tích mới</span>
+        </button>
+
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Tìm phiên phân tích..."
+            aria-label="Tìm phiên phân tích"
+            className="w-full rounded-lg border border-line bg-canvas pl-8 pr-2.5 py-1.5 text-xs text-ink-primary placeholder:text-ink-muted focus:border-accent focus:outline-none"
+          />
         </div>
       </div>
 
-      <div className="sidebar-scroll">
-        <section className="sidebar-section">
-          <div className="sidebar-section-head">
-            <h3>Tinh trang co so du lieu</h3>
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
+        {pinnedRuns.length > 0 ? (
+          <div className="space-y-1.5">
+            <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Đã ghim</p>
+            <div className="space-y-1.5">{pinnedRuns.map(renderRunItem)}</div>
           </div>
-          <div className="status-grid">
-            <div className="status-card">
-              <span>SQLite</span>
-              <strong>{health?.checks?.database_exists ? "San sang" : "Khong kha dung"}</strong>
-              <p>{sqliteStatus.read_only ? "Che do chi doc dang bat" : "Che do ghi dang bat"}</p>
-            </div>
-            <div className="status-card">
-              <span>Trang thai ghi WAL</span>
-              <strong>{sqliteStatus.wal_active ? "Dang hoat dong" : "Chua bat"}</strong>
-              <p>{sqliteStatus.journal_mode || "Khong xac dinh"}</p>
-            </div>
-            <div className="status-card">
-              <span>Tri thuc thuong hieu</span>
-              <strong>{vectorDb.brand_knowledge ?? "N/A"}</strong>
-              <p>So ban ghi trong kho tri thuc thuong hieu</p>
-            </div>
-            <div className="status-card">
-              <span>Mau bao cao tot</span>
-              <strong>{vectorDb.good_reports ?? "N/A"}</strong>
-              <p>So bao cao mau chat luong cao</p>
-            </div>
-          </div>
-        </section>
+        ) : null}
 
-        <ProcessPanel status={status} routeTrace={routeTrace} />
-
-        <section className="sidebar-section">
-          <div className="sidebar-section-head">
-            <h3>Trang thai mo hinh</h3>
-          </div>
-          <div className="telemetry-block">
-            <div className="telemetry-row">
-              <span>Nguon</span>
-              <strong>{modelProvider}</strong>
-            </div>
-            <div className="telemetry-row">
-              <span>Mo hinh</span>
-              <strong title={modelName}>{modelName}</strong>
-            </div>
-            <div className="telemetry-row telemetry-row-call-status">
-              <span>Trang thai cuoc goi</span>
-              <strong className={`status-badge status-${callStatus.tone}`} title={callStatus.label}>
-                <span className="status-dot" aria-hidden="true" />
-                <span className="status-text">{callStatus.label}</span>
-              </strong>
-            </div>
-            <div className="telemetry-row">
-              <span>Do tre gan nhat</span>
-              <strong>{latencyMs !== null ? `${latencyMs} ms` : "N/A"}</strong>
-            </div>
-            <div className="telemetry-row">
-              <span>RPM cau hinh</span>
-              <strong>{modelInfo?.router?.nvidia_rpm_limit || 40}</strong>
-            </div>
-          </div>
-        </section>
-
-        <section className="sidebar-section">
-          <div className="sidebar-section-head">
-            <h3>Cong cu dang chay</h3>
-          </div>
-          <div className="telemetry-block">
-            <div className="telemetry-row">
-              <span>Tong cong cu</span>
-              <strong>{activeTools.length}</strong>
-            </div>
-            <div className="telemetry-row telemetry-row-tools">
-              <span>Danh sach</span>
-              <div className="telemetry-value-block">
-                <strong title={activeTools.join(" · ")}>{activeTools.join(" · ")}</strong>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="sidebar-section">
-          <div className="sidebar-section-head">
-            <h3>Nguon da tim kiem</h3>
-          </div>
-          <div className="source-list">
-            {sources.length ? (
-              sources.map((source) => (
-                <div key={source} className="source-item">
-                  {source}
-                </div>
-              ))
-            ) : (
-              <div className="source-empty">Nguon du lieu se hien thi tai day sau khi he thong truy xuat evidence.</div>
-            )}
-          </div>
-        </section>
+        <div className="space-y-1.5">
+          <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Phiên gần đây</p>
+          {regularRuns.length > 0 ? (
+            <div className="space-y-1.5">{regularRuns.map(renderRunItem)}</div>
+          ) : (
+            <p className="px-1 text-xs text-ink-muted">
+              {searchQuery ? "Không tìm thấy phiên phù hợp." : "Chưa có phiên phân tích nào được lưu."}
+            </p>
+          )}
+        </div>
       </div>
     </aside>
   )
 }
 
 function App() {
+  const location = useLocation()
   const [input, setInput] = useState("")
   const [messages, setMessages] = useState([])
   const [busy, setBusy] = useState(false)
@@ -302,45 +286,132 @@ function App() {
   const [lastStatus, setLastStatus] = useState(null)
   const [routeTrace, setRouteTrace] = useState({})
   const [telemetryLogs, setTelemetryLogs] = useState([])
+  const [activeCitations, setActiveCitations] = useState([])
+  const [activeRetrievalTrace, setActiveRetrievalTrace] = useState(null)
+  const [drawerTab, setDrawerTab] = useState("citations")
+  const [statusPopoverOpen, setStatusPopoverOpen] = useState(false)
   const [error, setError] = useState("")
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [isTelemetryOpen, setIsTelemetryOpen] = useState(false)
-  const [theme, setTheme] = useState(() => localStorage.getItem("ai-marketing-theme") || "dark")
   const [health, setHealth] = useState(null)
   const [modelInfo, setModelInfo] = useState(null)
+  const [knowledgeStatus, setKnowledgeStatus] = useState(null)
+  const [analysisMode, setAnalysisMode] = useState("auto")
+  const [dataSource, setDataSource] = useState("auto")
+  const [recentRuns, setRecentRuns] = useState([])
+  const [lastPrompt, setLastPrompt] = useState("")
+  const [toasts, setToasts] = useState([])
   const endRef = useRef(null)
-  const isSidebarOpen = !sidebarCollapsed
+  const popoverRef = useRef(null)
+
+  const {
+    leftWidth,
+    rightWidth,
+    isLeftOpen,
+    isRightOpen,
+    draggingSide,
+    setLeftWidth,
+    setRightWidth,
+    toggleLeft,
+    toggleRight,
+    openRight,
+    closeRight,
+    resetLeftWidth,
+    resetRightWidth,
+    startResize,
+  } = useResizablePanels()
+
+  const pushToast = (tone, title, message) => {
+    const id = `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`
+    setToasts((curr) => [...curr.slice(-3), { id, tone, title, message }])
+    window.setTimeout(() => {
+      setToasts((curr) => curr.filter((t) => t.id !== id))
+    }, 4500)
+  }
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem("ai-marketing-theme", theme)
-  }, [theme])
+    const handleKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "[") {
+        event.preventDefault()
+        toggleLeft()
+      } else if ((event.ctrlKey || event.metaKey) && event.key === "]") {
+        event.preventDefault()
+        toggleRight()
+      } else if (event.key === "Escape") {
+        setStatusPopoverOpen(false)
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [toggleLeft, toggleRight])
+
+  useEffect(() => {
+    if (!statusPopoverOpen) return undefined
+    const handlePointerDown = (event) => {
+      if (popoverRef.current && !popoverRef.current.contains(event.target)) {
+        setStatusPopoverOpen(false)
+      }
+    }
+    window.addEventListener("pointerdown", handlePointerDown)
+    return () => window.removeEventListener("pointerdown", handlePointerDown)
+  }, [statusPopoverOpen])
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => null)
     api.modelInfo().then(setModelInfo).catch(() => null)
+    api.knowledgeStatus().then(setKnowledgeStatus).catch(() => null)
+    api.runs({ limit: 30 }).then((d) => setRecentRuns(d.runs || [])).catch(() => null)
   }, [])
+
+  useEffect(() => {
+    if (location.state?.openDrawerTab !== "agents") {
+      return undefined
+    }
+    const timer = window.setTimeout(async () => {
+      setDrawerTab("agents")
+      openRight()
+      try {
+        const dash = await api.dashboardData()
+        if (dash && Object.keys(dash).length > 0) {
+          setLastStatus((prev) => prev || { status: dash?.last_run?.status || "COMPLETED", ...dash })
+          if (dash.route_trace) setRouteTrace(dash.route_trace)
+          if (dash.citations) setActiveCitations(dash.citations)
+          if (dash.retrieval_trace) setActiveRetrievalTrace(dash.retrieval_trace)
+          const rid = dash?.last_run?.run_id
+          if (rid) {
+            setActiveRunId((prev) => prev || rid)
+            const logData = await api.agentLogs(rid).catch(() => null)
+            if (logData?.logs) setTelemetryLogs(logData.logs)
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [location.state, openRight])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [messages])
 
   useEffect(() => {
-    if (busy) {
-      setIsTelemetryOpen(true)
-    }
-  }, [busy])
-
-  useEffect(() => {
     if (!busy || !activeRunId) {
       return undefined
     }
 
-    const statusSource = new EventSource(buildStreamUrl("/api/stream/pipeline-status"))
-    const logsSource = new EventSource(buildStreamUrl(`/api/stream/agent-logs?run_id=${encodeURIComponent(activeRunId)}`))
+    const statusSource = new EventSource(
+      buildStreamUrl(`/api/stream/pipeline-status?run_id=${encodeURIComponent(activeRunId)}`),
+    )
+    const logsSource = new EventSource(
+      buildStreamUrl(`/api/stream/agent-logs?run_id=${encodeURIComponent(activeRunId)}`),
+    )
 
     statusSource.onmessage = async (event) => {
-      const payload = JSON.parse(event.data)
+      let payload
+      try {
+        payload = JSON.parse(event.data)
+      } catch {
+        return
+      }
       if (payload.run_id !== activeRunId) {
         return
       }
@@ -350,33 +421,106 @@ function App() {
 
       if (payload.status === "COMPLETED") {
         setBusy(false)
+        const fallbackText = "Không thể truy xuất chi tiết báo cáo từ backend. Vui lòng xem Nhật ký Tác nhân."
+        const rawMarkdown = payload.response_markdown || payload.route_trace?.response_markdown || fallbackText
+        const cleanMarkdown = cleanAssistantMarkdown(rawMarkdown)
+        const msgCitations = payload.citations || []
+        const msgTrace = payload.retrieval_trace || null
+
+        setActiveCitations(msgCitations)
+        setActiveRetrievalTrace(msgTrace)
         setMessages((current) => [
           ...current.filter((item) => item.id !== `thinking-${activeRunId}`),
           {
             id: `answer-${activeRunId}`,
             role: "assistant",
-            text: summarizeCompletion(payload.route_trace || {}),
+            text: "",
+            markdown: cleanMarkdown,
+            citations: msgCitations,
+            abstention: payload.abstention || null,
+            retrievalTrace: msgTrace,
           },
         ])
+
+        const hasStructured = (payload.agent_status || []).some((a) => a.structured_data)
+        if (!hasStructured) {
+          api
+            .runDetail(activeRunId)
+            .then((detail) => {
+              if (detail?.dashboard_data?.agent_status) {
+                setLastStatus((prev) => ({ ...(prev || {}), ...detail.dashboard_data, status: "COMPLETED" }))
+              }
+              if (detail?.agent_logs) {
+                setTelemetryLogs(detail.agent_logs)
+              }
+            })
+            .catch(() => null)
+        }
+
         api.health().then(setHealth).catch(() => null)
+        api.runs({ limit: 30 }).then((d) => setRecentRuns(d.runs || [])).catch(() => null)
+        pushToast("success", "Hoàn tất phân tích", `Phiên #${activeRunId} đã hoàn thành.`)
         statusSource.close()
         logsSource.close()
       }
 
       if (payload.status === "FAILED") {
         setBusy(false)
-        setError(payload.error || "Khong the hoan tat pipeline.")
+        setMessages((current) => current.filter((item) => item.id !== `thinking-${activeRunId}`))
+        setError(payload.error || "Không thể hoàn tất pipeline.")
         statusSource.close()
         logsSource.close()
       }
     }
 
     logsSource.onmessage = (event) => {
-      const payload = JSON.parse(event.data)
-      setTelemetryLogs(payload.logs || [])
+      try {
+        const payload = JSON.parse(event.data)
+        setTelemetryLogs(payload.logs || [])
+      } catch {
+        // Ignore malformed SSE frame
+      }
     }
 
-    statusSource.onerror = () => statusSource.close()
+    statusSource.onerror = async () => {
+      statusSource.close()
+      logsSource.close()
+      try {
+        const latest = await api.pipelineStatus()
+        if (latest.run_id === activeRunId && latest.status === "COMPLETED") {
+          setLastStatus(latest)
+          setRouteTrace(latest.route_trace || {})
+          setActiveCitations(latest.citations || [])
+          setActiveRetrievalTrace(latest.retrieval_trace || null)
+          setBusy(false)
+          const rawMarkdown = latest.response_markdown || ""
+          setMessages((current) => [
+            ...current.filter((item) => item.id !== `thinking-${activeRunId}`),
+            {
+              id: `answer-${activeRunId}`,
+              role: "assistant",
+              text: "",
+              markdown: cleanAssistantMarkdown(rawMarkdown),
+              citations: latest.citations || [],
+              abstention: latest.abstention || null,
+              retrievalTrace: latest.retrieval_trace || null,
+            },
+          ])
+          return
+        }
+        if (latest.run_id === activeRunId && latest.status === "FAILED") {
+          setBusy(false)
+          setMessages((current) => current.filter((item) => item.id !== `thinking-${activeRunId}`))
+          setError(latest.error || "Không thể hoàn tất pipeline.")
+          return
+        }
+      } catch {
+        // Backend unreachable
+      }
+      setBusy(false)
+      setMessages((current) => current.filter((item) => item.id !== `thinking-${activeRunId}`))
+      setError("Mất kết nối SSE với backend.")
+    }
     logsSource.onerror = () => logsSource.close()
 
     return () => {
@@ -392,14 +536,21 @@ function App() {
     }
 
     setError("")
+    setLastPrompt(normalizedQuery)
+    setLastStatus(null)
+    setActiveRunId("")
     setTelemetryLogs([])
     setRouteTrace({})
-    setIsTelemetryOpen(true)
+    setActiveCitations([])
+    setActiveRetrievalTrace(null)
     setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", text: normalizedQuery }])
     setInput("")
 
     try {
-      const response = await api.runPipeline(normalizedQuery)
+      const response = await api.runPipeline(normalizedQuery, {
+        analysis_mode: analysisMode,
+        data_source: dataSource,
+      })
       setActiveRunId(response.run_id)
       setBusy(true)
       setMessages((current) => [
@@ -407,11 +558,11 @@ function App() {
         {
           id: `thinking-${response.run_id}`,
           role: "assistant",
-          text: "Tro ly AI dang phan tich yeu cau, truy xuat du lieu va tong hop ket qua.",
+          text: "Đang phân tích dữ liệu, truy xuất tri thức và tổng hợp kết quả...",
         },
       ])
     } catch (submitError) {
-      setError(submitError.message || "Khong the kich hoat pipeline.")
+      setError(submitError.message || "Không thể kích hoạt pipeline.")
     }
   }
 
@@ -420,88 +571,409 @@ function App() {
     await submitPrompt(input)
   }
 
-  async function handlePromptChip(prompt) {
+  async function handleTaskCard(prompt) {
     setInput(prompt)
     await submitPrompt(prompt)
   }
 
+  function handleNewSession() {
+    if (busy) return
+    setMessages([])
+    setActiveRunId("")
+    setLastStatus(null)
+    setRouteTrace({})
+    setTelemetryLogs([])
+    setActiveCitations([])
+    setActiveRetrievalTrace(null)
+    setError("")
+  }
+
+  async function handleTogglePin(runId, nextPinned) {
+    try {
+      await api.pinRun(runId, nextPinned)
+      setRecentRuns((prev) =>
+        prev.map((r) => (r.run_id === runId ? { ...r, pinned: nextPinned } : r)),
+      )
+      pushToast("info", nextPinned ? "Đã ghim phiên" : "Đã bỏ ghim", `Phiên #${runId}`)
+    } catch (pinErr) {
+      pushToast("error", "Không thể cập nhật ghim", pinErr.message)
+    }
+  }
+
+  async function handleReopenRun(runId) {
+    try {
+      const detail = await api.runDetail(runId)
+      const dash = detail.dashboard_data || {}
+      setActiveRunId(detail.run_id)
+      setLastStatus(Object.keys(dash).length ? { status: "COMPLETED", ...dash } : null)
+      setRouteTrace(dash.route_trace || {})
+      setTelemetryLogs(detail.agent_logs || [])
+      setActiveCitations(detail.citations || dash.citations || [])
+      setActiveRetrievalTrace(detail.retrieval_trace || dash.retrieval_trace || null)
+      setMessages([
+        ...(detail.user_query ? [{ id: `reopen-u-${runId}`, role: "user", text: detail.user_query }] : []),
+        {
+          id: `reopen-a-${runId}`,
+          role: "assistant",
+          text: "",
+          markdown: cleanAssistantMarkdown(
+            detail.response_markdown || detail.report_markdown || "Đã nạp lại kết quả lưu trữ.",
+          ),
+          citations: detail.citations || dash.citations || [],
+          abstention: detail.abstention || dash.abstention || null,
+          retrievalTrace: detail.retrieval_trace || dash.retrieval_trace || null,
+        },
+      ])
+      pushToast("info", "Đã nạp lại phiên chạy", `Phiên #${runId} đã sẵn sàng trên Workspace.`)
+    } catch (reopenErr) {
+      pushToast("error", "Không thể mở lại phiên", reopenErr.message)
+    }
+  }
+
+  function handleOpenCitations(message) {
+    if (message) {
+      setActiveCitations(message.citations || [])
+      setActiveRetrievalTrace(message.retrievalTrace || null)
+    }
+    setDrawerTab("citations")
+    openRight()
+  }
+
+  function handleOpenAgents() {
+    setDrawerTab("agents")
+    openRight()
+  }
+
+  const resolvedModel = useMemo(() => resolveActualModelInfo(null, lastStatus, modelInfo), [lastStatus, modelInfo])
+  const isMockMode = Boolean(modelInfo?.router?.mock_mode ?? health?.mock_mode ?? true)
+  const sqliteStatus = health?.sqlite || {}
+  const backendDegraded = health?.status === "degraded" || health?.database_ok === false
+  const statusLabel = busy ? "Đang xử lý" : backendDegraded ? "Cần kiểm tra" : health ? "Sẵn sàng" : "Đang kiểm tra"
+
   return (
-    <div
-      className={`app-shell app-container ${isSidebarOpen ? "sidebar-visible" : "sidebar-hidden"} ${isTelemetryOpen ? "telemetry-visible" : "telemetry-hidden"}`}
-    >
-      <div className="workspace-shell">
-        <ControlSidebar status={lastStatus} routeTrace={routeTrace} modelInfo={modelInfo} health={health} busy={busy} error={error} />
-
-        <section className="chat-stage">
+    <div className="h-dvh w-full max-w-full overflow-hidden flex flex-col bg-canvas text-ink-primary">
+      <header className="h-14 w-full min-w-0 shrink-0 border-b border-line bg-surface px-3 xl:px-4 flex items-center justify-between gap-2 relative z-20">
+        <div className="flex items-center gap-1.5 xl:gap-2 min-w-0 flex-1">
           <button
             type="button"
-            className="sidebar-toggle-btn"
-            onClick={() => setSidebarCollapsed((current) => !current)}
-            aria-label={isSidebarOpen ? "Thu nho sidebar giam sat" : "Mo rong sidebar giam sat"}
+            onClick={toggleLeft}
+            aria-label={isLeftOpen ? "Thu gọn lịch sử phiên" : "Mở lịch sử phiên"}
+            title={isLeftOpen ? "Thu gọn lịch sử phiên (Ctrl+[)" : "Mở lịch sử phiên (Ctrl+[)"}
+            className={`hidden lg:inline-flex shrink-0 items-center justify-center h-8 w-8 rounded-lg border transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              isLeftOpen
+                ? "border-accent/30 bg-accent-soft text-accent-text"
+                : "border-line bg-elevated text-ink-secondary hover:text-ink-primary"
+            }`}
           >
-            <span>{isSidebarOpen ? "◀" : "▶"}</span>
-          </button>
-          <button
-            type="button"
-            className="telemetry-toggle-btn"
-            onClick={() => setIsTelemetryOpen((current) => !current)}
-            aria-label={isTelemetryOpen ? "Thu nho panel telemetry" : "Mo rong panel telemetry"}
-          >
-            <span>{isTelemetryOpen ? "▶" : "◀"}</span>
+            <PanelLeft className="w-4 h-4" />
           </button>
 
-          <div className="chat-toolbar">
-            <div className="workspace-titlebar">
-              <span className="workspace-title">AI Marketing Workspace</span>
-            </div>
-            <ThemeToggle theme={theme} onToggle={() => setTheme((current) => (current === "dark" ? "light" : "dark"))} />
-          </div>
+          <span className="text-sm font-semibold tracking-tight text-ink-primary truncate">
+            AI Marketing Workspace
+          </span>
 
-          <main className="chat-thread">
-            {!messages.length ? (
-              <section className="prompt-chip-row" aria-label="Goi y cau lenh">
-                {PROMPT_CHIPS.map((chip) => (
-                  <button key={chip.label} type="button" className="prompt-chip" onClick={() => handlePromptChip(chip.prompt)}>
-                    <span aria-hidden="true">{chip.icon}</span>
-                    <span>{chip.label}</span>
-                  </button>
-                ))}
-              </section>
-            ) : null}
+          <nav className="hidden sm:flex items-center gap-0.5 xl:gap-1 ml-1 xl:ml-2 shrink-0" aria-label="Điều hướng nghiệp vụ">
+            <Link
+              to="/dashboard/overview"
+              className="whitespace-nowrap text-xs font-medium px-2 py-1 xl:px-2.5 xl:py-1.5 rounded-lg text-ink-secondary hover:bg-elevated hover:text-ink-primary transition-colors motion-reduce:transition-none"
+            >
+              Bảng điều hành KPI
+            </Link>
+            <Link
+              to="/dashboard/reports"
+              className="whitespace-nowrap text-xs font-medium px-2 py-1 xl:px-2.5 xl:py-1.5 rounded-lg text-ink-secondary hover:bg-elevated hover:text-ink-primary transition-colors motion-reduce:transition-none"
+            >
+              Thư viện Báo cáo
+            </Link>
+          </nav>
+        </div>
 
-            {!messages.length ? (
-              <div className="chat-empty-state">
-                Dat cau hoi de truy van SQL an toan, goi tool, va theo doi telemetry thuc thi theo thoi gian thuc.
+        <div className="flex items-center gap-1.5 xl:gap-2 shrink-0">
+          <div className="relative" ref={popoverRef}>
+            <button
+              type="button"
+              onClick={() => setStatusPopoverOpen((v) => !v)}
+              aria-expanded={statusPopoverOpen}
+              aria-label="Thông số kỹ thuật hệ thống"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink-primary transition-colors motion-reduce:transition-none"
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  error || backendDegraded ? "bg-tone-danger" : busy || !health ? "bg-tone-warning" : "bg-tone-success"
+                }`}
+              />
+              <span className="hidden md:inline">{statusLabel}</span>
+              <span className="hidden lg:inline">· Quản trị</span>
+            </button>
+
+            {statusPopoverOpen ? (
+              <div
+                role="dialog"
+                aria-label="Thông số kỹ thuật"
+                className="absolute right-0 mt-2 w-72 rounded-xl border border-line bg-surface p-3.5 shadow-lg z-40 text-xs space-y-2.5"
+              >
+                <div className="flex items-center justify-between border-b border-line pb-2">
+                  <span className="font-semibold text-ink-primary flex items-center gap-1.5">
+                    <Activity className="w-3.5 h-3.5 text-accent-text" />
+                    Trạng thái kỹ thuật
+                  </span>
+                  <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                    {isMockMode ? "Mock Mode" : "Live Mode"}
+                  </span>
+                </div>
+                <dl className="space-y-1.5 text-ink-secondary">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-ink-muted">SQLite Storage:</dt>
+                    <dd className="font-medium text-ink-primary">
+                      {health?.database_ok ? "Sẵn sàng" : "Chưa sẵn sàng"} (WAL:{" "}
+                      {sqliteStatus.wal_active ? "Bật" : "Tắt"})
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-ink-muted">Kho tri thức:</dt>
+                    <dd className="font-medium text-ink-primary">
+                      {knowledgeStatus?.lifecycle_db_exists
+                        ? `${knowledgeStatus.total_sources} nguồn • ${knowledgeStatus.published_chunks} chunks`
+                        : "Chưa đồng bộ"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-ink-muted">Nhà cung cấp:</dt>
+                    <dd className="font-medium text-ink-primary truncate">{resolvedModel.providerName}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-ink-muted">Mô hình:</dt>
+                    <dd className="font-medium text-ink-primary truncate">{resolvedModel.modelName}</dd>
+                  </div>
+                </dl>
+                <div className="pt-2 border-t border-line flex flex-wrap justify-between gap-2">
+                  <Link
+                    to="/dashboard/knowledge"
+                    onClick={() => setStatusPopoverOpen(false)}
+                    className="text-[11px] font-semibold text-accent-text hover:underline"
+                  >
+                    Kho tri thức
+                  </Link>
+                  <Link
+                    to="/dashboard/settings"
+                    onClick={() => setStatusPopoverOpen(false)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
+                  >
+                    <SettingsIcon className="w-3 h-3" /> Cấu hình hệ thống
+                  </Link>
+                </div>
               </div>
             ) : null}
+          </div>
 
-            {messages.map((message) => (
-              <ChatBubble key={message.id} message={message} />
-            ))}
-            <div ref={endRef} />
+          <ThemeToggleButton className="whitespace-nowrap shrink-0" />
+
+          <button
+            type="button"
+            onClick={toggleRight}
+            aria-label={isRightOpen ? "Thu gọn ngăn kiểm chứng" : "Mở ngăn kiểm chứng"}
+            title={isRightOpen ? "Thu gọn Kiểm chứng & Nhật ký AI (Ctrl+])" : "Mở Kiểm chứng & Nhật ký AI (Ctrl+])"}
+            className={`hidden lg:inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              isRightOpen
+                ? "border-accent/30 bg-accent-soft text-accent-text"
+                : "border-line bg-elevated text-ink-secondary hover:text-ink-primary"
+            }`}
+          >
+            <PanelRight className="w-4 h-4" />
+            <span className="hidden xl:inline">Kiểm chứng</span>
+            {activeCitations.length > 0 ? (
+              <span className="rounded-full bg-surface border border-line px-1.5 text-[10px] font-semibold tabular-nums">
+                {activeCitations.length}
+              </span>
+            ) : null}
+          </button>
+        </div>
+      </header>
+
+      <div className="flex-1 flex min-h-0 min-w-0 overflow-hidden bg-canvas">
+        {isLeftOpen ? (
+          <>
+            <SessionSidebar
+              width={leftWidth}
+              recentRuns={recentRuns}
+              activeRunId={activeRunId}
+              onNewSession={handleNewSession}
+              onReopenRun={handleReopenRun}
+              onTogglePin={handleTogglePin}
+            />
+            <ResizeHandle
+              side="left"
+              value={leftWidth}
+              min={LEFT_MIN_WIDTH}
+              max={LEFT_MAX_WIDTH}
+              isDragging={draggingSide === "left"}
+              onPointerDown={startResize("left")}
+              onDoubleClick={resetLeftWidth}
+              onStep={(delta) => setLeftWidth(leftWidth + delta)}
+              onReset={resetLeftWidth}
+            />
+          </>
+        ) : null}
+
+        <section className="flex-1 min-w-0 min-h-0 h-full flex flex-col overflow-hidden bg-canvas">
+          <main className="flex-1 min-h-0 overflow-y-auto px-4 py-4 xl:px-6 xl:py-5">
+            <div className="max-w-4xl mx-auto w-full space-y-4">
+              {!messages.length ? (
+                <div className="space-y-4 pt-1">
+                  <div>
+                    <h1 className="text-xl xl:text-2xl font-semibold text-ink-primary tracking-tight">
+                      Trung tâm Phân tích Marketing & Kinh doanh
+                    </h1>
+                    <p className="text-xs xl:text-sm text-ink-muted mt-1 leading-relaxed">
+                      Chọn một tác vụ nghiệp vụ bên dưới hoặc đặt câu hỏi trực tiếp để phân tích số liệu bán hàng, tra cứu brand guideline và lập báo cáo điều hành.
+                    </p>
+                  </div>
+
+                  <section className="grid grid-cols-1 md:grid-cols-2 gap-3" aria-label="Tác vụ nghiệp vụ mẫu">
+                    {BUSINESS_TASK_CARDS.map((card) => {
+                      const CardIcon = card.icon
+                      return (
+                        <button
+                          key={card.title}
+                          type="button"
+                          onClick={() => handleTaskCard(card.prompt)}
+                          className="flex items-start gap-3 p-3.5 text-left border border-line bg-surface rounded-xl hover:border-accent/40 hover:bg-elevated transition-colors motion-reduce:transition-none group"
+                        >
+                          <div className="p-2 rounded-lg bg-accent-soft text-accent-text shrink-0 mt-0.5">
+                            <CardIcon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-ink-primary leading-snug">{card.title}</p>
+                            <p className="text-xs text-ink-muted mt-1 leading-relaxed line-clamp-2">
+                              {card.description}
+                            </p>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </section>
+                </div>
+              ) : null}
+
+              {messages.map((message) => (
+                <ChatBubble
+                  key={message.id}
+                  message={message}
+                  onOpenCitations={handleOpenCitations}
+                  onOpenAgents={handleOpenAgents}
+                />
+              ))}
+              <div ref={endRef} />
+            </div>
           </main>
 
-          <footer className="chat-composer-wrap">
-            {error ? <div className="chat-error">{error}</div> : null}
-            <form className="chat-composer" onSubmit={handleSubmit}>
-              <div className="composer-row">
-                <textarea
+          <footer className="shrink-0 border-t border-line bg-surface px-4 py-2.5 xl:px-6 xl:py-3">
+            <div className="max-w-4xl mx-auto w-full">
+              {error ? (
+                <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-tone-danger/30 bg-tone-danger-soft px-3 py-2 text-xs text-tone-danger-text">
+                  <span>{error}</span>
+                  {lastPrompt ? (
+                    <button
+                      type="button"
+                      onClick={() => submitPrompt(lastPrompt)}
+                      className="inline-flex items-center gap-1 rounded-md border border-current/30 px-2.5 py-1 text-xs font-semibold hover:bg-surface/60"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Thử lại
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                <label className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1 text-ink-secondary">
+                  <span className="font-medium text-ink-muted">Chế độ:</span>
+                  <select
+                    aria-label="Chế độ phân tích"
+                    value={analysisMode}
+                    onChange={(e) => setAnalysisMode(e.target.value)}
+                    disabled={busy}
+                    className="bg-transparent font-semibold text-ink-primary outline-none"
+                  >
+                    <option value="auto" className="bg-surface text-ink-primary">Auto</option>
+                    <option value="fast" className="bg-surface text-ink-primary">Fast-track</option>
+                    <option value="full" className="bg-surface text-ink-primary">Full Strategy</option>
+                  </select>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1 text-ink-secondary">
+                  <span className="font-medium text-ink-muted">Nguồn:</span>
+                  <select
+                    aria-label="Nguồn dữ liệu"
+                    value={dataSource}
+                    onChange={(e) => setDataSource(e.target.value)}
+                    disabled={busy}
+                    className="bg-transparent font-semibold text-ink-primary outline-none"
+                  >
+                    <option value="auto" className="bg-surface text-ink-primary">Auto</option>
+                    <option value="sql" className="bg-surface text-ink-primary">SQL Metrics</option>
+                    <option value="vector" className="bg-surface text-ink-primary">Knowledge</option>
+                    <option value="hybrid" className="bg-surface text-ink-primary">Hybrid</option>
+                  </select>
+                </label>
+              </div>
+
+              <form
+                className="relative flex items-center bg-canvas border border-line rounded-xl focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 transition-colors p-1.5 pl-3.5"
+                onSubmit={handleSubmit}
+              >
+                <input
                   id="chat-prompt"
+                  type="text"
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   placeholder={CHAT_PLACEHOLDER}
-                  rows={3}
+                  className="w-full text-sm text-ink-primary placeholder:text-ink-muted bg-transparent border-0 focus:ring-0 outline-none pr-12 py-1.5"
+                  disabled={busy}
                 />
-                <button type="submit" disabled={busy}>
-                  {busy ? "Dang xu ly..." : "Gui"}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  aria-label="Gửi yêu cầu"
+                  className="absolute right-1.5 p-2 bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 motion-reduce:transition-none"
+                >
+                  <Send className="w-4 h-4" />
                 </button>
-              </div>
-            </form>
+              </form>
+            </div>
           </footer>
         </section>
 
-        <TelemetryPanel runId={activeRunId} status={lastStatus} routeTrace={routeTrace} logs={telemetryLogs} busy={busy} />
+        {isRightOpen ? (
+          <>
+            <ResizeHandle
+              side="right"
+              value={rightWidth}
+              min={RIGHT_MIN_WIDTH}
+              max={RIGHT_MAX_WIDTH}
+              isDragging={draggingSide === "right"}
+              onPointerDown={startResize("right")}
+              onDoubleClick={resetRightWidth}
+              onStep={(delta) => setRightWidth(rightWidth + delta)}
+              onReset={resetRightWidth}
+            />
+            <TelemetryPanel
+              width={rightWidth}
+              runId={activeRunId}
+              status={lastStatus}
+              routeTrace={routeTrace}
+              logs={telemetryLogs}
+              citations={activeCitations}
+              retrievalTrace={activeRetrievalTrace}
+              busy={busy}
+              activeTab={drawerTab}
+              onTabChange={setDrawerTab}
+              onClose={closeRight}
+            />
+          </>
+        ) : null}
       </div>
+
+      <ToastContainer toasts={toasts} onDismiss={(id) => setToasts((curr) => curr.filter((t) => t.id !== id))} />
     </div>
   )
 }

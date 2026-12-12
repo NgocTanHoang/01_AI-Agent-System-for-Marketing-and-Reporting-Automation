@@ -1,0 +1,10 @@
+Marketing Attribution Guide for Omnichannel Retail Campaigns
+
+1. Single-Touch Attribution:
+First-click attribution assigns 100% of conversion credit to the initial touchpoint that introduced the customer to the brand. Last-click attribution assigns 100% of credit to the final interaction before purchase. Single-touch models are simple to compute in internal campaign tables with a single campaign_id, but they ignore upper-funnel assist channels such as TikTok awareness videos or KOL reviews.
+
+2. Multi-Touch Attribution:
+Linear attribution distributes conversion credit equally across every touchpoint in the buyer path. Time-decay attribution gives higher weight to interactions closer to checkout. Data-driven attribution requires user-level or session-level event logs across channels, which are absent in aggregate batch sales tables.
+
+3. Attribution Windows:
+Meta and Google Ads typically measure direct-click conversions over a 7-day click window, whereas short-form video platforms like TikTok often use a 3-day view-through attribution window. Comparing ROAS across channels without aligning attribution windows leads to distorted budget allocation decisions.

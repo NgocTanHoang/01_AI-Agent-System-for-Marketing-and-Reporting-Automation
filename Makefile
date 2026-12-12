@@ -20,16 +20,16 @@ build:
 	docker compose -f infra/docker/docker-compose.yml build
 
 run:
-	docker compose -f infra/docker/docker-compose.yml up ai-marketing-web
+	docker compose -f infra/docker/docker-compose.yml up backend frontend
 
 run-worker:
-	docker compose -f infra/docker/docker-compose.yml run --rm --profile batch ai-marketing-worker
+	docker compose -f infra/docker/docker-compose.yml --profile batch run --rm worker
 
 run-dev:
-	docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.dev.yml up ai-marketing-web
+	docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.dev.yml up backend frontend
 
 run-prod:
-	docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.prod.yml up -d ai-marketing-web
+	docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.prod.yml up -d backend frontend
 
 test:
 	python -m pytest tests -q
@@ -39,7 +39,7 @@ clean:
 	docker image prune -f
 
 logs:
-	docker compose -f infra/docker/docker-compose.yml logs -f ai-marketing-web
+	docker compose -f infra/docker/docker-compose.yml logs -f backend
 
 shell:
-	docker exec -it ai-marketing-web /bin/bash
+	docker compose -f infra/docker/docker-compose.yml exec backend /bin/bash

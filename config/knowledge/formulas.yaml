@@ -1,0 +1,277 @@
+items:
+  - knowledge_id: formula.asp
+    name: Average Selling Price (ASP)
+    knowledge_type: FORMULA
+    domain: pricing_strategy
+    category: pricing_and_unit_economics
+    description: Average realized price per unit sold across a portfolio or SKU.
+    definition: Total product revenue divided by total units sold in the measurement window.
+    applicability:
+      - Portfolio and SKU pricing analysis
+      - Product mix shift diagnostics
+    prerequisites:
+      - sales.units_sold
+      - sales.unit_price
+    limitations:
+      - Does not reflect gross margin or cost of goods sold (COGS)
+      - Distinct from Average Order Value (AOV), which requires order_id
+    source: Established Marketing & Retail Finance Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    expression: revenue / units_sold
+    required_variables:
+      - revenue
+      - units_sold
+    units: VND per unit
+    calculation_grain: portfolio_or_sku
+    time_window: dataset_window
+    denominator_rules: If units_sold <= 0, return None (never divide by zero).
+    missing_data_behavior: Return None and mark missing_inputs if revenue or units_sold is unavailable.
+    attribution_requirements: None (direct sales transaction aggregation).
+    assumptions:
+      - unit_price reflects realized selling price before unrecorded discounts.
+    deterministic_metric_key: ASP
+
+  - knowledge_id: formula.aov
+    name: Average Order Value (AOV)
+    knowledge_type: FORMULA
+    domain: marketing_analytics_measurement
+    category: transaction_economics
+    description: Average revenue per distinct customer order.
+    definition: Total revenue divided by total number of unique orders.
+    applicability:
+      - Basket-size and checkout optimization
+    prerequisites:
+      - order_id
+      - order_revenue
+    limitations:
+      - UNSUPPORTED in current SQLite schema because order_id is absent and sales rows are aggregated multi-unit batches.
+    source: Established E-Commerce & Retail Analytics Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    expression: total_revenue / number_of_orders
+    required_variables:
+      - total_revenue
+      - number_of_orders
+    units: VND per order
+    calculation_grain: order
+    time_window: dataset_window
+    denominator_rules: If number_of_orders <= 0, return None.
+    missing_data_behavior: Return None and mark AOV as UNSUPPORTED when order_id is absent.
+    attribution_requirements: None.
+    assumptions:
+      - Requires order-level identifier (order_id).
+    deterministic_metric_key: AOV
+
+  - knowledge_id: formula.roas_proxy
+    name: Attributed Revenue-to-Budget Ratio (ROAS Proxy)
+    knowledge_type: FORMULA
+    domain: marketing_analytics_measurement
+    category: campaign_efficiency
+    description: Ratio of single-touch campaign-attributed revenue to campaign budget.
+    definition: Attributed sales revenue divided by marketing_campaigns.budget.
+    applicability:
+      - Relative efficiency comparison across synthetic campaigns in this dataset
+    prerequisites:
+      - sales.campaign_id
+      - marketing_campaigns.budget
+    limitations:
+      - Uses marketing_campaigns.budget as a spend proxy (not audited actual ad spend).
+      - Relies on synthetic single-touch campaign_id with 0 unattributed organic rows.
+    source: Internal Dataset Proxy Definition (adapted from Performance Marketing ROAS)
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    expression: revenue / budget
+    required_variables:
+      - revenue
+      - budget
+    units: ratio (x)
+    calculation_grain: portfolio_or_campaign
+    time_window: dataset_window
+    denominator_rules: If budget <= 0, return None.
+    missing_data_behavior: Return None when revenue or budget is missing.
+    attribution_requirements: Single-touch sales.campaign_id linkage; no multi-touch or incrementality control.
+    assumptions:
+      - marketing_campaigns.budget is used as a proxy for advertising expenditure.
+    deterministic_metric_key: attributed_revenue_to_budget_ratio
+
+  - knowledge_id: formula.revenue_minus_budget_proxy
+    name: Revenue-Minus-Budget Proxy
+    knowledge_type: FORMULA
+    domain: marketing_analytics_measurement
+    category: financial_proxy
+    description: Gross revenue minus planned/synthetic campaign budget (excluding COGS and operating costs).
+    definition: Total sales revenue minus total marketing_campaigns.budget.
+    applicability:
+      - High-level top-line contribution proxy when COGS is unavailable
+    prerequisites:
+      - revenue
+      - budget
+    limitations:
+      - NOT true profit or net profit; COGS, fulfillment, and operating expenses are absent from schema.
+    source: Internal Dataset Proxy Definition
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    expression: revenue - budget
+    required_variables:
+      - revenue
+      - budget
+    units: VND
+    calculation_grain: portfolio
+    time_window: dataset_window
+    denominator_rules: No denominator (subtraction).
+    missing_data_behavior: Return None if revenue or budget is missing.
+    attribution_requirements: Aggregate portfolio revenue vs aggregate campaign budget.
+    assumptions:
+      - Excludes product cost of goods sold (COGS) and non-campaign overhead.
+    deterministic_metric_key: revenue_minus_budget_proxy
+
+  - knowledge_id: formula.revenue_to_budget_return_proxy
+    name: Revenue-to-Budget Return Proxy (ROI Proxy)
+    knowledge_type: FORMULA
+    domain: marketing_analytics_measurement
+    category: financial_proxy
+    description: Ratio of revenue-minus-budget proxy to campaign budget.
+    definition: (Total revenue minus total campaign budget) divided by total campaign budget.
+    applicability:
+      - Directional budget efficiency proxy when COGS is missing
+    prerequisites:
+      - revenue
+      - budget
+    limitations:
+      - NOT verified financial ROI because COGS and operating expenses are missing.
+    source: Internal Dataset Proxy Definition
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    expression: (revenue - budget) / budget
+    required_variables:
+      - revenue
+      - budget
+    units: ratio (x)
+    calculation_grain: portfolio
+    time_window: dataset_window
+    denominator_rules: If budget <= 0, return None.
+    missing_data_behavior: Return None if revenue or budget is missing.
+    attribution_requirements: Aggregate portfolio revenue vs aggregate campaign budget.
+    assumptions:
+      - Does not incorporate gross margin or COGS.
+    deterministic_metric_key: revenue_to_budget_return_proxy
+
+  - knowledge_id: formula.budget_per_conversion
+    name: Budget per Conversion
+    knowledge_type: FORMULA
+    domain: advertising_promotion
+    category: acquisition_cost_proxy
+    description: Campaign budget divided by recorded conversions.
+    definition: Total campaign budget divided by total recorded conversions.
+    applicability:
+      - Comparing cost-per-conversion proxy across campaigns using budget data
+    prerequisites:
+      - marketing_campaigns.budget
+      - marketing_campaigns.conversions
+    limitations:
+      - Not verified CPA/CAC because budget is not audited actual spend and customer_id is absent.
+    source: Internal Dataset Proxy Definition
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    expression: budget / conversions
+    required_variables:
+      - budget
+      - conversions
+    units: VND per conversion
+    calculation_grain: campaign_or_portfolio
+    time_window: campaign_lifetime
+    denominator_rules: If conversions <= 0, return None.
+    missing_data_behavior: Return None if budget or conversions is missing.
+    attribution_requirements: Campaign-level conversions from marketing_campaigns table.
+    assumptions:
+      - In synthetic init_db.py, conversions equal units_sold for the campaign.
+    deterministic_metric_key: budget_per_conversion
+
+  - knowledge_id: formula.conversion_to_reach_ratio
+    name: Conversion-to-Reach Ratio
+    knowledge_type: FORMULA
+    domain: advertising_promotion
+    category: funnel_efficiency
+    description: Recorded campaign conversions divided by cumulative campaign reach over campaign lifetime.
+    definition: marketing_campaigns.conversions divided by marketing_campaigns.reach.
+    applicability:
+      - Measuring conversion yield per unit of cumulative reach
+    prerequisites:
+      - marketing_campaigns.conversions
+      - marketing_campaigns.reach
+    limitations:
+      - Numerator is synthetic conversions; denominator is cumulative daily impressions (not unique deduplicated users).
+      - Distinct from click-based CVR (conversions / clicks) and session-based CVR (conversions / sessions).
+    source: Internal Dataset Metric Definition
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    expression: conversions / reach
+    required_variables:
+      - conversions
+      - reach
+    units: ratio (0..1)
+    calculation_grain: campaign_or_portfolio
+    time_window: campaign_lifetime (start_date to end_date)
+    denominator_rules: If reach <= 0, return None.
+    missing_data_behavior: Return None if conversions or reach is missing.
+    attribution_requirements: Campaign-level aggregate counts.
+    assumptions:
+      - Reach in synthetic schema reflects cumulative impressions rather than unique individuals.
+    deterministic_metric_key: conversion_to_reach_ratio

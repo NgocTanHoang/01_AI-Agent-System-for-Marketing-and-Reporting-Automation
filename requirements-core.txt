@@ -1,0 +1,10 @@
+python-dotenv
+openai
+ddgs
+tabulate
+chromadb
+faker
+pydantic>=2
+PyYAML
+openpyxl
+python-docx

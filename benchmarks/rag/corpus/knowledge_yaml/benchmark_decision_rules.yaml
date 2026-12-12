@@ -1,0 +1,70 @@
+items:
+  - knowledge_id: rule.creative_fatigue_refresh
+    name: Creative Fatigue Refresh Decision Rule
+    knowledge_type: DECISION_RULE
+    domain: digital_social_marketing
+    category: optimization_governance
+    description: Governs when paid social creatives should be rotated to prevent frequency-driven efficiency decay.
+    definition: Trigger a creative refresh when rolling 7-day frequency exceeds 3.5 alongside a >=20% decline in CTR or conversion-to-reach ratio over two consecutive weeks.
+    applicability:
+      - TikTok, Reels, and Meta paid social campaign optimization
+    prerequisites:
+      - Rolling 7-day delivery frequency or conversion-to-reach trend
+    limitations:
+      - Seasonal promo spikes (e.g., Tet or flash sales) can temporarily shift engagement independently of creative fatigue.
+    source: Paid Social Creative Governance Playbook
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: PROFESSIONAL_PUBLICATION
+    origin_category: CONTEXT_DEPENDENT_DECISION_RULE
+    verification_status: verified
+    condition: Rolling 7-day frequency > 3.5 AND efficiency (CTR or conversion-to-reach ratio) drops >= 20% over 14 days.
+    required_evidence:
+      - Frequency trend
+      - Efficiency trend (CTR or conversion-to-reach)
+    interpretation: Audience saturation on existing creative hooks is reducing marginal return per impression.
+    recommended_action: Rotate in 2-3 new opening hooks (e.g., trade-in savings or AI camera demo) while keeping the winning landing funnel constant.
+    scope: Paid social video and feed campaigns
+    exceptions:
+      - Short 3-day flash-sale bursts where high frequency is intentional
+    confidence_requirements: Requires at least 14 days of consistent delivery telemetry.
+
+  - knowledge_id: rule.channel_saturation_diminishing_returns
+    name: Channel Saturation & Diminishing Returns Rule
+    knowledge_type: DECISION_RULE
+    domain: advertising_promotion
+    category: budget_governance
+    description: Prevents scaling a channel past its marginal efficiency inflection point without incremental lift validation.
+    definition: Halt automatic budget increases when incremental budget >25% yields <10% incremental conversions and marginal budget-per-conversion rises >20% above baseline.
+    applicability:
+      - Monthly media mix and channel budget scaling decisions
+    prerequisites:
+      - Period-over-period spend and conversion volume by channel
+    limitations:
+      - Aggregate proxy data cannot separate brand halo effects from diminishing marginal returns without holdout tests.
+    source: Performance Media Allocation Governance
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: PROFESSIONAL_PUBLICATION
+    origin_category: CONTEXT_DEPENDENT_DECISION_RULE
+    verification_status: verified
+    condition: Spend increases >25% MoM while conversions grow <10% and marginal budget_per_conversion worsens >20%.
+    required_evidence:
+      - Channel spend delta
+      - Conversion delta and budget_per_conversion trend
+    interpretation: The channel has entered diminishing marginal returns in the current audience pool.
+    recommended_action: Cap spend expansion, run a geo or audience holdout test for incrementality, and reallocate marginal budget only after verified testing.
+    scope: Cross-channel media planning
+    exceptions:
+      - Major flagship product launch week with planned awareness reach goals
+    confidence_requirements: Minimum 2 comparable campaign cycles in the same market and season.

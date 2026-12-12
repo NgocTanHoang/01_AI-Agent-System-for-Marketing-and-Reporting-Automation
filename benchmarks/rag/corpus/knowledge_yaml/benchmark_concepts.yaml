@@ -1,0 +1,188 @@
+items:
+  - knowledge_id: concept.marketing_attribution
+    name: Marketing Attribution
+    knowledge_type: CONCEPT
+    domain: marketing_analytics_measurement
+    category: attribution_modeling
+    description: Methods for assigning conversion or revenue credit across marketing touchpoints along a customer journey.
+    definition: Marketing attribution is the analytical framework that allocates credit for conversions or revenue to channels, campaigns, or touchpoints using single-touch or multi-touch rules.
+    applicability:
+      - Evaluating channel contribution when touchpoint logs exist
+      - Explaining single-touch vs multi-touch reporting differences
+    prerequisites: []
+    limitations:
+      - Single-touch attribution ignores assist channels; multi-touch requires user/session-level event paths.
+    source: Marketing Measurement & Attribution Standards
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    key_elements:
+      - Single-touch (First-click / Last-click)
+      - Multi-touch (Linear, Time-decay, Data-driven)
+      - Attribution window (7-day, 28-day, 30-day)
+    related_terms:
+      - Incrementality
+      - Conversion Path
+
+  - knowledge_id: concept.incrementality
+    name: Marketing Incrementality
+    knowledge_type: CONCEPT
+    domain: marketing_analytics_measurement
+    category: causal_measurement
+    description: Measures the true causal lift in conversions or revenue caused by marketing spend compared to a counterfactual baseline.
+    definition: Incrementality is the net causal effect of a marketing intervention above what would have occurred organically without the campaign, typically measured via controlled geo or audience holdout experiments.
+    applicability:
+      - Separating correlation from causal campaign lift
+      - Auditing paid channel ROI before budget scaling
+    prerequisites: []
+    limitations:
+      - Cannot be inferred from observational aggregate sales alone without holdout/control groups.
+    source: Causal Marketing Analytics Literature
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    key_elements:
+      - Treatment vs holdout control group
+      - Incremental ROAS (iROAS)
+      - Counterfactual baseline
+    related_terms:
+      - Marketing Attribution
+      - Lift Testing
+
+  - knowledge_id: concept.reach_vs_impressions
+    name: Reach vs Impressions Distinction
+    knowledge_type: TERMINOLOGY
+    domain: digital_social_marketing
+    category: media_delivery_metrics
+    description: Distinguishes unique exposed users (Reach) from total ad deliveries (Impressions).
+    definition: Reach is the count of unique users or accounts exposed to an ad or content at least once, whereas Impressions count the total number of times the ad or content was displayed, including repeat views by the same user.
+    applicability:
+      - Interpreting campaign frequency (Impressions / Reach)
+      - Preventing confusion between unique audience size and total ad views
+    prerequisites: []
+    limitations:
+      - Reach deduplication depends on platform identity resolution; cross-device reach may overcount.
+    source: Digital Advertising Measurement Glossary (IAB)
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: PROFESSIONAL_PUBLICATION
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    aliases:
+      - Unique Reach vs Total Impressions
+    distinguished_from:
+      - Impressions
+      - Frequency
+
+  - knowledge_id: concept.marketing_funnel_stages
+    name: Marketing Funnel Stages (TOFU, MOFU, BOFU)
+    knowledge_type: CONCEPT
+    domain: customer_experience_journey
+    category: funnel_architecture
+    description: Structures buyer progression from awareness (TOFU) through consideration (MOFU) to conversion and retention (BOFU).
+    definition: The marketing funnel models customer progression across Top-of-Funnel (Awareness/Reach), Middle-of-Funnel (Consideration/Engagement), and Bottom-of-Funnel (Conversion/Purchase), aligning KPIs and creative formats to each stage.
+    applicability:
+      - Mapping campaign objectives to stage-appropriate KPIs
+      - Diagnosing drop-offs between reach and conversions
+    prerequisites: []
+    limitations:
+      - Real customer journeys are non-linear and often loop across channels before purchase.
+    source: Kotler & Keller, Marketing Management
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    key_elements:
+      - TOFU (Awareness & Reach)
+      - MOFU (Consideration & Engagement)
+      - BOFU (Conversion & Purchase)
+    related_terms:
+      - Customer Journey
+      - Conversion Rate
+
+  - knowledge_id: concept.proxy_vs_true_metric
+    name: Proxy Metric vs True Financial Metric
+    knowledge_type: TERMINOLOGY
+    domain: marketing_analytics_measurement
+    category: metric_semantics
+    description: Clarifies when operational proxy ratios substitute for audited financial metrics and what caveats must be disclosed.
+    definition: A proxy metric approximates a target business outcome using available operational columns (e.g., revenue / planned_budget as ROAS proxy), whereas a true financial metric requires audited actual spend, COGS, and multi-touch revenue attribution.
+    applicability:
+      - Reporting KPIs under incomplete telemetry schemas
+      - Preventing overstatement of profit or ROI from planned budget proxies
+    prerequisites: []
+    limitations:
+      - Proxy metrics must always carry explicit caveats and cannot replace audited finance figures.
+    source: Enterprise Marketing Governance Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: PROFESSIONAL_PUBLICATION
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    aliases:
+      - Operational Proxy vs Audited KPI
+    distinguished_from:
+      - True ROI
+      - Net Profit
+
+  - knowledge_id: concept.customer_lifetime_value
+    name: Customer Lifetime Value (CLV / LTV)
+    knowledge_type: CONCEPT
+    domain: sales_customer_lifecycle
+    category: customer_value_modeling
+    description: Estimates the total net margin expected from a customer relationship over its projected duration.
+    definition: Customer Lifetime Value (CLV) represents the present value of future net profit (gross margin minus retention and servicing costs) attributed to a customer over their active relationship with the brand.
+    applicability:
+      - Evaluating sustainable CAC ceilings
+      - Prioritizing retention vs acquisition investments
+    prerequisites: []
+    limitations:
+      - Requires customer-level repeat purchase history (customer_id, order_id) and gross margin (COGS).
+    source: Fader & Hardie, Customer Base Valuation
+    source_url: null
+    author_or_organization: Domain Intelligence Layer Benchmark Corpus
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: PEER_REVIEWED_OR_ESTABLISHED
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    key_elements:
+      - Average order value & purchase frequency
+      - Gross margin rate
+      - Retention / churn horizon
+    related_terms:
+      - CAC
+      - Retention Rate

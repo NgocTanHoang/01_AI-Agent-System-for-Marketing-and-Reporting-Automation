@@ -9,7 +9,7 @@ WORKDIR /app
 
 ARG INSTALL_LOCAL_EMBEDDINGS=false
 
-COPY requirements-worker.txt requirements-vector.txt requirements-worker-local-embedding.txt ./
+COPY requirements-core.txt requirements-worker.txt requirements-vector.txt requirements-worker-local-embedding.txt ./
 
 RUN pip install --upgrade pip && \
     pip install -r requirements-worker.txt && \

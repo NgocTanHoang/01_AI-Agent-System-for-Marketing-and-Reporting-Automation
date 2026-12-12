@@ -1,0 +1,7 @@
+CAMPAIGN STRATEGY & METRIC BENCHMARKS
+Attribution Rules: Direct-click conversion attribution on Meta and Google. 3-day view attribution for short-form video formats on TikTok.
+KPI Benchmarks:
+- Standard CPA upper bound target for Accessories: 25,000 VND.
+- Standard CPA upper bound target for Smartphones: 300,000 VND.
+- Overall target ROAS: > 15x for smartphone campaigns; > 3x for accessories.
+Critical Warning: TikTok campaigns must lead directly to a validated checkout funnel. Broken checkout paths violate the brand guidelines and lead to budget wastage.

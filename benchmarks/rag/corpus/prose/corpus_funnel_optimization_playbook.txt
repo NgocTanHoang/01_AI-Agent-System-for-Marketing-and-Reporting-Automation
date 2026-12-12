@@ -1,0 +1,10 @@
+Playbook Tối ưu Phễu Chuyển đổi Digital (Funnel Optimization Best Practices)
+
+1. Tầng Nhận biết (TOFU - Reach & Hook Retention):
+Trên TikTok và Reels, 3 giây đầu tiên quyết định tỷ lệ giữ chân người xem. Nội dung nên mở đầu trực diện bằng lợi ích nổi bật như "Thu cũ đổi mới trợ giá cao" hoặc demo thực tế Camera AI 200MP trong điều kiện thiếu sáng.
+
+2. Tầng Cân nhắc (MOFU - Consideration & Trust):
+Kết hợp đánh giá chuyên sâu từ KOLs công nghệ uy tín và bảng so sánh thông số minh bạch, kèm thông tin trả góp 0% để giảm rào cản tài chính cho phân khúc flagship.
+
+3. Tầng Chuyển đổi (BOFU - Checkout Funnel Integrity):
+Mọi liên kết từ video ngắn phải dẫn thẳng đến trang đích sản phẩm có quy trình thanh toán đã kiểm tra (validated checkout funnel). Đường dẫn thanh toán bị lỗi sẽ gây lãng phí ngân sách quảng cáo ngay lập tức.

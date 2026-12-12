@@ -8,6 +8,8 @@ from __future__ import annotations
 import os
 import random
 import sqlite3
+import math
+import calendar
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -62,7 +64,24 @@ CHANNELS = [
 ]
 PLATFORMS = ["TikTok", "Facebook", "Instagram", "YouTube", "X", "Threads"]
 STATUSES = ["Completed", "Active", "Planned"]
-REGIONS = ["North", "South", "Central", "Highlands", "Mekong Delta"]
+REGIONS = [
+    "Đông Nam Bộ",
+    "Đồng bằng sông Hồng",
+    "Bắc Trung Bộ và Duyên hải miền Trung",
+    "Đồng bằng sông Cửu Long",
+    "Trung du và miền núi phía Bắc",
+    "Tây Nguyên",
+]
+# Weighted by Vietnam GSO socio-economic GRDP & smartphone retail share (~65% in Đông Nam Bộ + Đồng bằng sông Hồng)
+REGION_WEIGHTS = [0.36, 0.29, 0.13, 0.11, 0.06, 0.05]
+PREMIUM_REGION_BIAS = {
+    "Đông Nam Bộ": 1.25,
+    "Đồng bằng sông Hồng": 1.18,
+    "Bắc Trung Bộ và Duyên hải miền Trung": 0.92,
+    "Đồng bằng sông Cửu Long": 0.85,
+    "Trung du và miền núi phía Bắc": 0.80,
+    "Tây Nguyên": 0.78,
+}
 AGE_GROUPS = ["18-24", "25-34", "35-44", "45-54", "55+"]
 PAYMENTS = ["Credit Card", "E-Wallet", "Cash", "Installment", "Bank Transfer"]
 EMOTIONS = ["Happy", "Excited", "Relieved", "Skeptical", "Frustrated", "Curious"]
@@ -137,78 +156,253 @@ def _build_competitors() -> list[tuple]:
     ]
 
 
-def _build_campaigns() -> list[tuple]:
-    rows: list[tuple] = []
-    today = datetime.now()
+def _simulate_720_days_data() -> tuple[list[tuple], list[tuple], list[tuple]]:
+    # Pre-generate 50 campaigns
+    campaign_list = []
+    campaign_aggregates = {}
+    
+    all_models = [(b, m) for b, ms in BRAND_MODELS.items() for m in ms]
+    model_weights = [
+        5.0 if MODEL_PRICE_MAP[m] < 15_000_000 else 1.5 if MODEL_PRICE_MAP[m] <= 25_000_000 else 0.40
+        for _, m in all_models
+    ]
 
-    for campaign_id in range(1, CAMPAIGN_COUNT + 1):
+    for cid in range(1, CAMPAIGN_COUNT + 1):
         channel = random.choice(CHANNELS)
         status = random.choices(STATUSES, weights=[0.45, 0.4, 0.15], k=1)[0]
-        brand = random.choice(list(BRAND_MODELS.keys()))
-        hero_model = random.choice(BRAND_MODELS[brand])
-        budget = random.randint(60, 450) * 1_000_000
-        reach = random.randint(220_000, 9_000_000)
-        conversion_rate = random.uniform(0.003, 0.028)
-        conversions = int(reach * conversion_rate)
-        avg_order_value = MODEL_PRICE_MAP[hero_model] * random.uniform(0.92, 1.18)
-        attributed_revenue = conversions * avg_order_value * random.uniform(0.18, 0.34)
-        roi = round(max(0.15, (attributed_revenue - budget) / budget), 2)
-        start_date = (today - timedelta(days=random.randint(20, 240))).strftime("%Y-%m-%d")
-        end_date = (today + timedelta(days=random.randint(0, 90))).strftime("%Y-%m-%d")
-        campaign_name = f"{random.choice(CAMPAIGN_PREFIXES)} {brand} {random.choice(CAMPAIGN_SUFFIXES)}"
+        brand, hero_model = random.choices(all_models, weights=model_weights, k=1)[0]
+        campaign_name = f"{random.choice(CAMPAIGN_PREFIXES)} {brand} {random.choice(CAMPAIGN_SUFFIXES)} (ID: {cid})"
+        campaign_list.append({
+            "id": cid,
+            "name": campaign_name,
+            "channel": channel,
+            "status": status,
+            "brand": brand,
+            "hero_model": hero_model
+        })
+        campaign_aggregates[campaign_name] = {"spend": 0.0, "conversions": 0, "reach": 0, "revenue": 0.0}
 
-        rows.append(
-            (
-                campaign_id,
-                campaign_name,
-                channel,
-                budget,
-                reach,
-                conversions,
-                roi,
-                status,
-                start_date,
-                end_date,
-            )
-        )
+    start_date = datetime(2024, 7, 20)
+    end_date = datetime(2026, 7, 6)
+    current_date = start_date
+    
+    sales_rows = []
+    monthly_sales = {} # (month_period, model_name) -> {"units": 0, "revenue": 0}
+    sale_id_counter = 1
+    
+    while current_date <= end_date:
+        date_str = current_date.strftime("%Y-%m-%d")
+        month_period = current_date.strftime("%Y-%m")
+        day_of_week = current_date.weekday()
+        day = current_date.day
+        month = current_date.month
+        year = current_date.year
+        
+        # Multipliers
+        # Weekends
+        if day_of_week == 4:
+            season_mult = 1.20
+        elif day_of_week == 5:
+            season_mult = 1.45
+        elif day_of_week == 6:
+            season_mult = 1.55
+        else:
+            season_mult = 0.95
+            
+        # Payday cycle
+        if day >= 25 or day <= 5:
+            salary_spend_mult = 1.15
+            salary_conv_mult = 1.20
+        else:
+            salary_spend_mult = 1.0
+            salary_conv_mult = 1.0
+            
+        # Q4 Ramp
+        if month in (10, 11, 12):
+            q4_mult = 1.10 if month == 10 else 1.18 if month == 11 else 1.25
+        else:
+            q4_mult = 1.0
+            
+        # Holidays
+        holiday_mult = 1.0
+        is_tet = ((month == 1 and day >= 25) or (month == 2 and day <= 5))
+        is_bf = False
+        if month == 11:
+            c = calendar.monthcalendar(year, 11)
+            fridays = [week[4] for week in c if week[4] != 0]
+            if len(fridays) >= 4:
+                fourth_friday = fridays[3]
+                if fourth_friday - 3 <= day <= fourth_friday + 3:
+                    is_bf = True
+        is_11_11 = (month == 11 and 10 <= day <= 12)
+        is_12_12 = (month == 12 and 11 <= day <= 13)
+        
+        if is_tet:
+            holiday_mult = 1.60
+        elif is_bf:
+            holiday_mult = 1.80
+        elif is_11_11:
+            holiday_mult = 1.75
+        elif is_12_12:
+            holiday_mult = 1.70
+            
+        spend_mult = season_mult * salary_spend_mult * q4_mult * holiday_mult
+        conv_mult = season_mult * salary_conv_mult * q4_mult * holiday_mult
+        
+        # Logarithmic baseline growth
+        days_since_start = (current_date - start_date).days
+        trend_mult = 1.0 + 0.15 * math.log(1 + days_since_start / 100.0)
+        
+        for c in campaign_list:
+            # Lower-budget channels vs primary performance channels (~45-store mid-size chain)
+            is_less_spend = (c["channel"] in ("Affiliate", "Retail Activation", "Instagram"))
+            if is_less_spend:
+                base_spend = random.randint(450_000, 1_100_000)
+            else:
+                base_spend = random.randint(1_200_000, 3_100_000)
 
-    return rows
+            # Deterministic anomalies
+            # 1. Google Search / YouTube CPC spike: days 200 to 205
+            # 2. Always-On campaigns conversions drop: days 400 to 410
+            # 3. Always-On campaign budget spike, zero impressions: days 550 to 555
+            is_anomaly_1 = (200 <= days_since_start <= 205 and c["channel"] in ("Google Search", "YouTube"))
+            is_anomaly_2 = (400 <= days_since_start <= 410 and "Always-On" in c["name"])
+            is_anomaly_3 = (550 <= days_since_start <= 555 and "Always-On" in c["name"] and "Apple" in c["name"])
 
+            if is_anomaly_1:
+                spend = int(base_spend * spend_mult * trend_mult)
+                impressions = 1000
+                clicks = 1
+                conversions = 0
+                units_sold = 0
+            elif is_anomaly_2:
+                spend = int(base_spend * spend_mult * trend_mult)
+                cpc = random.randint(8_000, 16_000)
+                clicks = max(1, int(spend / cpc)) if cpc > 0 else 1
+                impressions = clicks * random.randint(15, 30)
+                conversions = 0
+                units_sold = 0
+            elif is_anomaly_3:
+                spend = int(base_spend * 3 * spend_mult * trend_mult)
+                impressions = 0
+                clicks = 0
+                conversions = 0
+                units_sold = 0
+            else:
+                spend = int(base_spend * spend_mult * trend_mult)
+                cpc = random.randint(8_000, 16_000)
+                clicks = max(1, int(spend / cpc)) if cpc > 0 else 1
+                impressions = clicks * random.randint(15, 30)
 
-def _build_sales(campaign_count: int) -> list[tuple]:
-    rows: list[tuple] = []
-    model_launch_dates: dict[str, str] = {}
+                # Realistic CVR (~0.75%-1.25%) yielding CPA ~1.0M-1.5M VND and ROAS ~10x-16x
+                cvr = random.uniform(0.0075, 0.0125) * (0.85 + 0.15 * conv_mult)
+                if "iPhone" in c["hero_model"]:
+                    cvr *= 1.15
+                raw_conv = clicks * cvr
+                conversions = int(raw_conv) + (1 if random.random() < (raw_conv % 1.0) else 0)
+                units_sold = conversions
 
-    for brand, models in BRAND_MODELS.items():
-        for model in models:
-            launch_offset = random.randint(30, 360)
-            model_launch_dates[model] = (datetime.now() - timedelta(days=launch_offset)).strftime("%Y-%m-%d")
+            campaign_aggregates[c["name"]]["spend"] += spend
+            campaign_aggregates[c["name"]]["conversions"] += conversions
+            campaign_aggregates[c["name"]]["reach"] += impressions
 
-    for sale_id in range(1, SALES_COUNT + 1):
-        brand = random.choice(list(BRAND_MODELS.keys()))
-        model = random.choice(BRAND_MODELS[brand])
-        unit_price = MODEL_PRICE_MAP[model]
-        units_sold = random.randint(1, 4)
-        campaign_id = random.choice([None] + list(range(1, campaign_count + 1)))
+            if units_sold > 0:
+                chosen_region = random.choices(REGIONS, weights=REGION_WEIGHTS, k=1)[0]
+                is_premium_model = MODEL_PRICE_MAP[c["hero_model"]] >= 24_000_000
+                if is_premium_model and chosen_region not in ("Đông Nam Bộ", "Đồng bằng sông Hồng") and random.random() < 0.45:
+                    chosen_region = random.choices(["Đông Nam Bộ", "Đồng bằng sông Hồng"], weights=[0.56, 0.44], k=1)[0]
+                unit_price = MODEL_PRICE_MAP[c["hero_model"]]
+                revenue = units_sold * unit_price
+                campaign_aggregates[c["name"]]["revenue"] += revenue
 
-        rows.append(
-            (
-                sale_id,
-                brand,
-                model,
+                # sales tuple: (id, brand, model_name, spec_variant, units_sold, unit_price, region, customer_age_group, payment_method, launch_date, campaign_id, price_bin)
+                sales_rows.append((
+                    sale_id_counter,
+                    c["brand"],
+                    c["hero_model"],
+                    random.choice(SPEC_VARIANTS),
+                    units_sold,
+                    unit_price,
+                    chosen_region,
+                    random.choices(AGE_GROUPS, weights=[0.24, 0.34, 0.22, 0.14, 0.06], k=1)[0],
+                    random.choice(PAYMENTS),
+                    date_str,
+                    c["id"],
+                    price_bin_for(unit_price)
+                ))
+                sale_id_counter += 1
+
+                month_key = (month_period, c["hero_model"])
+                if month_key not in monthly_sales:
+                    monthly_sales[month_key] = {"units": 0, "revenue": 0.0}
+                monthly_sales[month_key]["units"] += units_sold
+                monthly_sales[month_key]["revenue"] += revenue
+
+        # Organic retail sales (campaign_id = NULL, ~35-42% of total units/revenue)
+        organic_batches = random.randint(4, 5)
+        for _ in range(organic_batches):
+            org_brand, org_model = random.choices(all_models, weights=model_weights, k=1)[0]
+            org_region = random.choices(REGIONS, weights=REGION_WEIGHTS, k=1)[0]
+            if MODEL_PRICE_MAP[org_model] >= 24_000_000 and org_region not in ("Đông Nam Bộ", "Đồng bằng sông Hồng") and random.random() < 0.45:
+                org_region = random.choices(["Đông Nam Bộ", "Đồng bằng sông Hồng"], weights=[0.56, 0.44], k=1)[0]
+            org_units = max(1, int(round(random.randint(10, 18) * (0.8 + 0.2 * conv_mult))))
+            org_price = MODEL_PRICE_MAP[org_model]
+            org_rev = org_units * org_price
+
+            sales_rows.append((
+                sale_id_counter,
+                org_brand,
+                org_model,
                 random.choice(SPEC_VARIANTS),
-                units_sold,
-                unit_price,
-                random.choice(REGIONS),
+                org_units,
+                org_price,
+                org_region,
                 random.choices(AGE_GROUPS, weights=[0.24, 0.34, 0.22, 0.14, 0.06], k=1)[0],
                 random.choice(PAYMENTS),
-                model_launch_dates[model],
-                campaign_id,
-                price_bin_for(unit_price),
-            )
-        )
+                date_str,
+                None,
+                price_bin_for(org_price)
+            ))
+            sale_id_counter += 1
 
-    return rows
+            month_key = (month_period, org_model)
+            if month_key not in monthly_sales:
+                monthly_sales[month_key] = {"units": 0, "revenue": 0.0}
+            monthly_sales[month_key]["units"] += org_units
+            monthly_sales[month_key]["revenue"] += org_rev
+
+        current_date += timedelta(days=1)
+
+    # Build marketing_campaigns rows
+    campaign_rows = []
+    for c in campaign_list:
+        agg = campaign_aggregates[c["name"]]
+        roi = round(((agg["revenue"] - agg["spend"]) / agg["spend"]), 2) if agg["spend"] > 0 else 0.0
+        campaign_rows.append((
+            c["id"],
+            c["name"],
+            c["channel"],
+            agg["spend"],
+            agg["reach"],
+            agg["conversions"],
+            roi,
+            c["status"],
+            start_date.strftime("%Y-%m-%d"),
+            end_date.strftime("%Y-%m-%d")
+        ))
+        
+    # Build sales_performance rows
+    performance_rows = []
+    for idx, ((month, model), vals) in enumerate(sorted(monthly_sales.items()), start=1):
+        performance_rows.append((
+            idx,
+            model,
+            vals["units"],
+            vals["revenue"],
+            month
+        ))
+        
+    return campaign_rows, sales_rows, performance_rows
 
 
 def _build_sentiments() -> list[tuple]:
@@ -235,32 +429,6 @@ def _build_sentiments() -> list[tuple]:
         )
 
     return rows
-
-
-def _build_performance(sales_rows: list[tuple]) -> list[tuple]:
-    monthly: dict[tuple[str, str], dict[str, int | float]] = defaultdict(lambda: {"units_sold": 0, "revenue": 0.0})
-
-    for row in sales_rows:
-        _, _, model_name, _, units_sold, unit_price, _, _, _, launch_date, _, _ = row
-        launch_dt = datetime.strptime(launch_date, "%Y-%m-%d")
-        for _ in range(random.randint(1, 3)):
-            sale_month = (launch_dt + timedelta(days=random.randint(15, 180))).strftime("%Y-%m")
-            monthly[(model_name, sale_month)]["units_sold"] += units_sold
-            monthly[(model_name, sale_month)]["revenue"] += units_sold * unit_price
-
-    performance_rows: list[tuple] = []
-    for idx, ((model_name, month_period), values) in enumerate(sorted(monthly.items()), start=1):
-        performance_rows.append(
-            (
-                idx,
-                model_name,
-                int(values["units_sold"]),
-                float(values["revenue"]),
-                month_period,
-            )
-        )
-
-    return performance_rows
 
 
 def init_db(db_path: str = DB_PATH) -> None:
@@ -358,10 +526,8 @@ def init_db(db_path: str = DB_PATH) -> None:
         )
 
         competitors = _build_competitors()
-        campaigns = _build_campaigns()
-        sales = _build_sales(len(campaigns))
         sentiments = _build_sentiments()
-        performance = _build_performance(sales)
+        campaigns, sales, performance = _simulate_720_days_data()
 
         cursor.executemany("INSERT INTO competitor_products VALUES (?,?,?,?,?,?,?,?,?)", competitors)
         cursor.executemany("INSERT INTO marketing_campaigns VALUES (?,?,?,?,?,?,?,?,?,?)", campaigns)

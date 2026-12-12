@@ -1,9 +1,9 @@
 services:
-  ai-marketing-web:
+  backend:
     environment:
       ENVIRONMENT: production
     restart: always
 
-  ai-marketing-worker:
+  worker:
     environment:
       ENVIRONMENT: production

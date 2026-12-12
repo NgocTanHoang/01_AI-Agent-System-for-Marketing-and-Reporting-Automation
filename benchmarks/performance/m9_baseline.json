@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-12-03T12:52:31+00:00",
+  "environment": {
+    "python": "3.11.9",
+    "os": "Windows-10-10.0.26300-SP0",
+    "mock_mode": true
+  },
+  "api_latency_ms": {
+    "/api/health": {
+      "count": 10,
+      "min_ms": 6.41,
+      "p50_ms": 6.89,
+      "p95_ms": 26.87,
+      "max_ms": 26.87
+    },
+    "/api/settings": {
+      "count": 10,
+      "min_ms": 2.12,
+      "p50_ms": 2.24,
+      "p95_ms": 3.54,
+      "max_ms": 3.54
+    },
+    "/api/runs": {
+      "count": 10,
+      "min_ms": 5.36,
+      "p50_ms": 6.05,
+      "p95_ms": 21.8,
+      "max_ms": 21.8
+    },
+    "/api/dashboard-data": {
+      "count": 10,
+      "min_ms": 3.79,
+      "p50_ms": 4.14,
+      "p95_ms": 5.25,
+      "max_ms": 5.25
+    }
+  },
+  "rag_v2_hybrid_retrieval_ms": {
+    "count": 15,
+    "min_ms": 3.25,
+    "p50_ms": 24.18,
+    "p95_ms": 44.85,
+    "max_ms": 44.85
+  },
+  "pipeline_execution": {
+    "fast_track_ms": 1683.5,
+    "fast_track_status": "COMPLETED",
+    "full_6_agent_ms": 1366.94,
+    "full_6_agent_status": "COMPLETED"
+  },
+  "memory_footprint": {
+    "tracemalloc_peak_mb": 40.76
+  },
+  "large_file_ingestion": {
+    "csv_2000_rows_ms": 64.37,
+    "csv_chunks": 134,
+    "markdown_50kb_ms": 57.52,
+    "markdown_chunks": 450
+  }
+}

@@ -1,11 +1,7 @@
+-r requirements-core.txt
 fastapi
 uvicorn
 markdown
-python-dotenv
 jinja2
-openai
-ddgs
-tabulate
-chromadb
 sentence-transformers
-faker
+python-multipart

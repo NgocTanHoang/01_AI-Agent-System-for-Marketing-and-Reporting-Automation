@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import json
 import os
 import sys
+from tempfile import NamedTemporaryFile
 from datetime import datetime
 from pathlib import Path
 from urllib.error import URLError
@@ -18,6 +20,7 @@ REQUIRED_DIRS = [
     Path("data/processed"),
     Path("logs"),
 ]
+WRITABLE_DIRS = {Path("data/processed"), Path("logs")}
 
 REQUIRED_MODULES = {
     "web": [
@@ -27,12 +30,22 @@ REQUIRED_MODULES = {
         "markdown",
         "openai",
         "ddgs",
+        "pydantic",
+        "yaml",
+        "openpyxl",
+        "docx",
+        "python_multipart",
     ],
     "worker": [
         "dotenv",
         "openai",
         "ddgs",
         "tabulate",
+        "chromadb",
+        "pydantic",
+        "yaml",
+        "openpyxl",
+        "docx",
     ],
 }
 
@@ -50,7 +63,7 @@ def _is_truthy(value: str | None) -> bool:
 def get_required_modules(mode: str) -> list[str]:
     modules = list(REQUIRED_MODULES[mode])
     if mode == "worker" and _is_truthy(os.getenv("HEALTHCHECK_REQUIRE_VECTOR_MODULES")):
-        modules.extend(OPTIONAL_VECTOR_MODULES)
+        modules.extend(module for module in OPTIONAL_VECTOR_MODULES if module not in modules)
     return modules
 
 
@@ -59,10 +72,11 @@ def check_required_directories() -> tuple[bool, str]:
         if not directory.exists() or not directory.is_dir():
             return False, f"Directory missing: {directory}"
 
-        test_file = directory / ".write_test"
+        if directory not in WRITABLE_DIRS:
+            continue
         try:
-            test_file.touch()
-            test_file.unlink()
+            with NamedTemporaryFile(dir=directory):
+                pass
         except OSError as exc:
             return False, f"Directory not writable: {directory} ({exc})"
 
@@ -84,12 +98,16 @@ def check_health_endpoint(url: str) -> tuple[bool, str]:
         with urlopen(url, timeout=5) as response:
             if response.status != 200:
                 return False, f"Health endpoint returned {response.status}"
-            body = response.read().decode("utf-8", errors="ignore")
-            if '"status"' not in body:
-                return False, "Health endpoint response missing status field"
-            return True, "Health endpoint reachable"
+            body = json.load(response)
+            if not isinstance(body, dict) or body.get("status") not in {"ready", "healthy"}:
+                return False, "Health endpoint reports an unhealthy status"
+            if body.get("database_ok") is False:
+                return False, "Marketing database is not ready"
+            return True, "Health endpoint reports ready"
     except URLError as exc:
         return False, f"Health endpoint unreachable: {exc}"
+    except (ValueError, OSError):
+        return False, "Health endpoint returned an invalid response"
 
 
 def main() -> int:
@@ -97,7 +115,7 @@ def main() -> int:
     parser.add_argument("--mode", choices=["web", "worker"], default=os.getenv("HEALTHCHECK_MODE", "web"))
     parser.add_argument(
         "--url",
-        default=os.getenv("HEALTHCHECK_URL", "http://127.0.0.1:8000/api/health"),
+        default=os.getenv("HEALTHCHECK_URL", "http://127.0.0.1:8000/api/ready"),
         help="Health endpoint URL for web mode",
     )
     args = parser.parse_args()
@@ -106,8 +124,9 @@ def main() -> int:
 
     checks: list[tuple[str, bool, str]] = []
 
-    dirs_ok, dirs_msg = check_required_directories()
-    checks.append(("Directories", dirs_ok, dirs_msg))
+    if args.mode == "worker":
+        dirs_ok, dirs_msg = check_required_directories()
+        checks.append(("Directories", dirs_ok, dirs_msg))
 
     modules_ok, missing_modules = check_required_modules(args.mode)
     checks.append(

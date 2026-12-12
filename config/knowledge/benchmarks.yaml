@@ -1,0 +1,4 @@
+# Phase 1 intentionally contains NO fabricated external benchmarks.
+# All benchmarks added in Phase 2+ must pass BenchmarkKnowledge validation
+# (identifiable source, industry, market, channel, segment, period, methodology, comparability_limitations).
+items: []

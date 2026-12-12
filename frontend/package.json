@@ -7,11 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test:workspace": "node --test tests/workspace.test.mjs",
     "preview": "vite preview",
     "capture:docs": "node ./scripts/capture_docs_assets.mjs"
   },
   "dependencies": {
     "chart.js": "^4.5.1",
+    "lucide-react": "^1.23.0",
     "marked": "^18.0.3",
     "react": "^19.2.5",
     "react-chartjs-2": "^5.3.1",

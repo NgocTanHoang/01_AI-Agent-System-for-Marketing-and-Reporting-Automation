@@ -1,6 +1,6 @@
 {
   "pipeline": {
-    "market_topic": "Xu huong smartphone 2026 va thi truong AI Phone",
+    "market_topic": "Xu hướng smartphone 2026 và thị trường AI Phone",
     "report_prefix": "Smartphone_Strategic_Report",
     "feedback_signal_limit": 5,
     "feedback_lookback_days": 30,
@@ -8,5 +8,11 @@
   },
   "analysis": {
     "allowed_regions": ["North", "South", "Central", "Highlands"]
+  },
+  "retrieval": {
+    "rag_v2_enabled": false,
+    "embedding_backend": "hash",
+    "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    "embedding_allow_download": false
   }
 }

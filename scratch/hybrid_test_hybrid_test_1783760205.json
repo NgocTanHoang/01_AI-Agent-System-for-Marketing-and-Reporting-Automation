@@ -1,0 +1,108 @@
+{
+  "query": "Hãy phân tích hiệu suất các chiến dịch TikTok trong 2 năm qua, đối chiếu với brand guideline xem nội dung video đã chuẩn chưa và đề xuất hành động cụ thể.",
+  "run_id": "hybrid_test_1783760205",
+  "timestamp": "2026-07-11T15:56:46.275988",
+  "total_latency_seconds": 1.116201639175415,
+  "route_trace": {
+    "route": "vector",
+    "sql_query": null,
+    "sql_evidence": "",
+    "vector_evidence": "Không tìm thấy evidence đủ liên quan đến: 'Hãy phân tích hiệu suất các chiến dịch TikTok trong 2 năm qua, đối chiếu với brand guideline xem nội dung video đã chuẩn chưa và đề xuất hành động cụ thể.'"
+  },
+  "agent_logs": [
+    {
+      "agent_name": "Router Agent",
+      "status": "completed",
+      "message": "Luong xu ly: vector\n\nYeu cau nguoi dung: Hãy phân tích hiệu suất các chiến dịch TikTok trong 2 năm qua, đối chiếu với brand guideline xem nội dung video đã chuẩn chưa và đề xuất hành động cụ thể.\n\nEvidence tu Vector DB:\nKhông tìm thấy evidence đủ liên quan đến: 'Hãy phân tích hiệu suất các chiến dịch TikTok trong 2 năm qua, đối chiếu với brand guideline xem nội dung video đã chuẩn chưa và đề xuất hành động cụ thể.'",
+      "timestamp": "2026-07-11T08:56:46.065541"
+    },
+    {
+      "agent_name": "Data Analyst Agent",
+      "status": "completed",
+      "message": "- Revenue reached 90,876,848,790,000 VND from 3,503,575 units sold.\n- Current ROAS is 431.57x and ROI is 430.57x against the recorded marketing budget.\n- iPhone 15 Pro Max leads volume while Legacy Fast Charger 18W is the clearest product underperformance risk.",
+      "timestamp": "2026-07-11T08:56:46.078947"
+    },
+    {
+      "agent_name": "Market Research Agent",
+      "status": "completed",
+      "message": "- No live external market search results were available in this run.\n- Because outside evidence is limited, budget changes should stay anchored to deterministic internal KPI performance.\n- Re-run market retrieval when live search is stable if external trend validation is required.",
+      "timestamp": "2026-07-11T08:56:46.080060"
+    },
+    {
+      "agent_name": "Campaign Performance Agent",
+      "status": "completed",
+      "message": "- Meta Retargeting Hub leads current efficiency with a success score of 99.9 and ROI of 842.89.\n- CRM Loyalty Upgrade Offer is the weakest current campaign and should be reviewed for spending discipline.\n- Budget should shift toward the stronger converting channel before any top-line expansion in total spend.",
+      "timestamp": "2026-07-11T08:56:46.080607"
+    },
+    {
+      "agent_name": "Product Strategy Agent",
+      "status": "completed",
+      "message": "- Prioritize iPhone 15 Pro Max as the lead product for the next growth cycle.\n- Rework demand for Legacy Fast Charger 18W through pricing, bundling, or landing-page testing before further scale.\n- Keep portfolio focus on the products already driving revenue before expanding into lower-confidence SKUs.",
+      "timestamp": "2026-07-11T08:56:46.081745"
+    },
+    {
+      "agent_name": "Creative Researcher Agent",
+      "status": "completed",
+      "message": "### Competitive Intelligence\n- No live external market search results were available in this run. Internal metrics are the sole basis.\n\n### Creative Hooks for Short-Form Content\n- Hook 1: 'Why this phone outsells everything else at Di Dong Viet' - internal bestseller reveal.\n- Hook 2: 'Trade-in in 60 seconds' - process simplicity demonstration.\n\n### Concept Proposals\n- Concept: Bestseller Spotlight | Target: Upgrade-ready millennials | Key Message: Proven demand | Differentiator: Backed by real sales data.",
+      "timestamp": "2026-07-11T08:56:46.082307"
+    },
+    {
+      "agent_name": "Insight Synthesizer Agent",
+      "status": "completed",
+      "message": "- iPhone 15 Pro Max is the clearest current growth lever in the portfolio.\n- Budget should migrate progressively toward the best-performing channel before increasing total spend.\n- External demand framing around AI and camera value should only be amplified where supporting evidence is present.",
+      "timestamp": "2026-07-11T08:56:46.084474"
+    }
+  ],
+  "agent_statuses": [
+    {
+      "agent_name": "Data Analyst Agent",
+      "latency_ms": 0,
+      "provider": "fallback",
+      "model": "deterministic-reasoning-fallback",
+      "error": "nvidia-nim:openai/gpt-oss-20b: name 'client' is not defined | nvidia-nim-fallback:openai/gpt-oss-20b: name 'client' is not defined",
+      "summary": "- Revenue reached 90,876,848,790,000 VND from 3,503,575 units sold.\n- Current ROAS is 431.57x and ROI is 430.57x against the recorded marketing budget.\n- iPhone 15 Pro Max leads vo"
+    },
+    {
+      "agent_name": "Market Research Agent",
+      "latency_ms": 0,
+      "provider": "fallback",
+      "model": "deterministic-reasoning-fallback",
+      "error": "nvidia-nim:openai/gpt-oss-20b: name 'client' is not defined | nvidia-nim-fallback:openai/gpt-oss-20b: name 'client' is not defined",
+      "summary": "- No live external market search results were available in this run.\n- Because outside evidence is limited, budget changes should stay anchored to deterministic internal KPI perfor"
+    },
+    {
+      "agent_name": "Campaign Performance Agent",
+      "latency_ms": 0,
+      "provider": "fallback",
+      "model": "deterministic-reasoning-fallback",
+      "error": "nvidia-nim:openai/gpt-oss-20b: name 'client' is not defined | nvidia-nim-fallback:openai/gpt-oss-20b: name 'client' is not defined",
+      "summary": "- Meta Retargeting Hub leads current efficiency with a success score of 99.9 and ROI of 842.89.\n- CRM Loyalty Upgrade Offer is the weakest current campaign and should be reviewed f"
+    },
+    {
+      "agent_name": "Product Strategy Agent",
+      "latency_ms": 0,
+      "provider": "fallback",
+      "model": "deterministic-reasoning-fallback",
+      "error": "nvidia-nim:openai/gpt-oss-20b: name 'client' is not defined | nvidia-nim-fallback:openai/gpt-oss-20b: name 'client' is not defined",
+      "summary": "- Prioritize iPhone 15 Pro Max as the lead product for the next growth cycle.\n- Rework demand for Legacy Fast Charger 18W through pricing, bundling, or landing-page testing before "
+    },
+    {
+      "agent_name": "Creative Researcher Agent",
+      "latency_ms": 0,
+      "provider": "fallback",
+      "model": "deterministic-reasoning-fallback",
+      "error": "groq:qwen-2.5-32b-instruct: name 'client' is not defined | nvidia-nim-fallback:openai/gpt-oss-20b: name 'client' is not defined",
+      "summary": "### Competitive Intelligence\n- No live external market search results were available in this run. Internal metrics are the sole basis.\n\n### Creative Hooks for Short-Form Content\n- "
+    },
+    {
+      "agent_name": "Insight Synthesizer Agent",
+      "latency_ms": 0,
+      "provider": "fallback",
+      "model": "deterministic-reasoning-fallback",
+      "error": "nvidia-nim:openai/gpt-oss-20b: name 'client' is not defined | nvidia-nim-fallback:openai/gpt-oss-20b: name 'client' is not defined",
+      "summary": "- iPhone 15 Pro Max is the clearest current growth lever in the portfolio.\n- Budget should migrate progressively toward the best-performing channel before increasing total spend.\n-"
+    }
+  ],
+  "response_markdown": "### Phản hồi nhanh\n- Luồng xử lý: **Vector Search**.\n- Hệ thống đã tham chiếu tri thức thương hiệu nội bộ từ ChromaDB.\n- iPhone 15 Pro Max is the clearest current growth lever in the portfolio.\n- Budget should migrate progressively toward the best-performing channel before increasing total spend.\n- External demand framing around AI and camera value should only be amplified where supporting evidence is present.",
+  "artifact": null
+}

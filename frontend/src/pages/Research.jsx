@@ -1,4 +1,6 @@
 import { useOutletContext } from "react-router-dom"
+import AbstentionBanner from "../components/AbstentionBanner"
+import EvidenceViewer from "../components/EvidenceViewer"
 
 function bulletLines(text) {
   return String(text || "")
@@ -19,71 +21,86 @@ function Research() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl">
-        <p className="text-xs uppercase tracking-[0.22em] text-slate-500">Research</p>
-        <h2 className="mt-3 font-headline text-3xl font-bold text-white">Market signals and strategic recommendations</h2>
-        <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-300">
-          External signals are combined with deterministic KPI context and portfolio performance to produce focused campaign actions. In mock mode, the same report structure is preserved while market evidence falls back to deterministic summaries.
+      <section className="rounded-xl border border-line bg-surface p-6">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-text">Nghiên cứu thị trường</p>
+        <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink-primary">
+          Tín hiệu thị trường & Đề xuất chiến lược
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-secondary">
+          Tín hiệu thị trường được kết hợp với ngữ cảnh KPI và hiệu suất danh mục sản phẩm để tạo ra hành động chiến dịch cụ thể.
         </p>
       </section>
 
+      <AbstentionBanner abstention={dashboard?.abstention} />
+      {(dashboard?.citations?.length > 0 || dashboard?.retrieval_trace) && (
+        <EvidenceViewer
+          citations={dashboard?.citations}
+          retrievalTrace={dashboard?.retrieval_trace}
+        />
+      )}
+
       <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-        <section className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl" data-screen="market-signals">
-          <h2 className="font-headline text-2xl font-bold text-white">Market Signal Snapshot</h2>
-          <div className="mt-6 space-y-4">
+        <section className="rounded-xl border border-line bg-surface p-5" data-screen="market-signals">
+          <h3 className="text-lg font-semibold text-ink-primary">Ảnh chụp tín hiệu thị trường</h3>
+          <div className="mt-4 space-y-3">
             {signalCards.length ? (
               signalCards.map((item) => (
-                <div key={item} className="rounded-2xl border border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-300">
+                <div
+                  key={item}
+                  className="rounded-lg border border-line bg-elevated p-3.5 text-xs leading-relaxed text-ink-secondary"
+                >
                   {item}
                 </div>
               ))
             ) : (
-              <div className="rounded-2xl border border-dashed border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-400">
-                No external market signal is available for the selected run. This is expected in mock mode or when DDGS returns no result.
+              <div className="rounded-lg border border-dashed border-line bg-elevated p-4 text-xs leading-relaxed text-ink-muted">
+                Chưa có tín hiệu thị trường ngoài cho phiên chạy đã chọn.
               </div>
             )}
           </div>
-          <div className="mt-5 rounded-2xl border border-blue-400/20 bg-blue-500/10 p-4 text-sm text-blue-100">
+          <div className="mt-4 rounded-lg border border-accent/25 bg-accent-soft p-3.5 text-xs text-accent-text">
             {modelInfo?.router?.mock_mode
-              ? "Mock mode is active. Market research remains dashboard-complete, but external DDGS evidence is replaced with deterministic guidance."
-              : "Live provider mode is active. Market signals use the configured model router and DDGS research path when credentials are available."}
+              ? "Đang bật Mock mode: tín hiệu DDGS bên ngoài được thay thế bằng dữ liệu tóm tắt xác định."
+              : "Đang bật Live mode: tín hiệu thị trường sử dụng model router và luồng tìm kiếm DDGS khi khả dụng."}
           </div>
         </section>
 
-        <section className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl" data-screen="recommendations">
-          <h2 className="font-headline text-2xl font-bold text-white">Recommendation Engine</h2>
-          <div className="mt-6 space-y-4">
+        <section className="rounded-xl border border-line bg-surface p-5" data-screen="recommendations">
+          <h3 className="text-lg font-semibold text-ink-primary">Công cụ đề xuất chiến dịch</h3>
+          <div className="mt-4 space-y-4">
             {(dashboard?.recommendations || []).length ? (
               (dashboard?.recommendations || []).map((item) => (
-                <div key={item.campaign_name} className="rounded-2xl border border-white/10 bg-[#0f1220] p-5">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                <div key={item.campaign_name} className="rounded-lg border border-line bg-elevated p-4">
+                  <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                     <div>
-                      <p className="text-lg font-semibold text-white">{item.campaign_name}</p>
-                      <p className="mt-2 text-sm leading-7 text-slate-300">{item.rationale}</p>
+                      <p className="text-base font-semibold text-ink-primary">{item.campaign_name}</p>
+                      <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{item.rationale}</p>
                     </div>
-                    <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs uppercase tracking-[0.18em] text-slate-300">{item.confidence_level}</span>
+                    <span className="self-start rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold uppercase text-ink-secondary">
+                      {item.confidence_level}
+                    </span>
                   </div>
-                  <div className="mt-4 grid gap-3 md:grid-cols-2">
-                    <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
-                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Execution plan</p>
-                      <ul className="mt-3 space-y-2">
-                        <li>Audience: {item.target_audience}</li>
-                        <li>Product: {item.product_focus}</li>
-                        <li>Channel: {item.channel}</li>
-                        <li>Budget: {item.budget_suggestion}</li>
+                  <div className="mt-3.5 grid gap-3 md:grid-cols-2">
+                    <div className="rounded-lg border border-line bg-surface p-3 text-xs text-ink-secondary">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Kế hoạch thực thi</p>
+                      <ul className="mt-2 space-y-1.5">
+                        <li>Đối tượng: {item.target_audience}</li>
+                        <li>Sản phẩm: {item.product_focus}</li>
+                        <li>Kênh: {item.channel}</li>
+                        <li>Ngân sách: {item.budget_suggestion}</li>
                       </ul>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
-                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Expected result</p>
-                      <p className="mt-3">KPI target: {item.kpi_target}</p>
-                      <p className="mt-2">Impact: {item.expected_impact}</p>
-                      <p className="mt-2 text-rose-200">Risk: {item.risk}</p>
+                    <div className="rounded-lg border border-line bg-surface p-3 text-xs text-ink-secondary">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Kết quả kỳ vọng</p>
+                      <p className="mt-2">KPI mục tiêu: {item.kpi_target}</p>
+                      <p className="mt-1.5">Tác động: {item.expected_impact}</p>
+                      <p className="mt-1.5 text-tone-danger-text">Rủi ro: {item.risk}</p>
                     </div>
                   </div>
                   {item.action_items?.length ? (
-                    <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
-                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Action items</p>
-                      <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-300">
+                    <div className="mt-3 rounded-lg border border-line bg-surface p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Hạng mục hành động</p>
+                      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-ink-secondary">
                         {item.action_items.map((action) => (
                           <li key={action}>{action}</li>
                         ))}
@@ -93,8 +110,8 @@ function Research() {
                 </div>
               ))
             ) : (
-              <div className="rounded-2xl border border-dashed border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-400">
-                No recommendation has been generated yet. Run the pipeline to populate the strategy engine.
+              <div className="rounded-lg border border-dashed border-line bg-elevated p-4 text-xs leading-relaxed text-ink-muted">
+                Chưa có đề xuất nào được tạo. Hãy chạy Pipeline để kích hoạt công cụ chiến lược.
               </div>
             )}
           </div>

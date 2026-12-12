@@ -1,4 +1,37 @@
-import { useOutletContext } from "react-router-dom"
+import { useMemo } from "react"
+import { Link, useOutletContext } from "react-router-dom"
+import { ArrowRight, Info } from "lucide-react"
+import ChartPanel from "../components/ChartPanel"
+import { formatCompactCurrency, formatKpiCardValue, resolveActualModelInfo } from "../utils/formatters"
+
+const PRIMARY_KPI_ORDER = ["revenue", "units_sold", "profit", "roas", "roi", "conversion_rate"]
+
+const KPI_META = {
+  revenue: {
+    tag: "Xác thực",
+    formula: "SUM(sales.revenue) trên toàn chuỗi trong 2 năm (07/2024–07/2026), tính trực tiếp từ SQLite.",
+  },
+  units_sold: {
+    tag: "ASP • Xác thực",
+    formula: "SUM(sales.units_sold); ASP = Tổng doanh thu / Tổng số máy bán ra.",
+  },
+  profit: {
+    tag: "Ước lượng Proxy",
+    formula: "Doanh thu toàn chuỗi - Ngân sách MKT (chưa trừ giá vốn COGS ~88–92%, không phải lợi nhuận ròng).",
+  },
+  roas: {
+    tag: "Ước lượng Proxy",
+    formula: "Doanh thu phân bổ đơn chạm (campaign_id IS NOT NULL) / Tổng ngân sách chiến dịch.",
+  },
+  roi: {
+    tag: "Ước lượng Proxy",
+    formula: "(Doanh thu phân bổ đơn chạm - Ngân sách) / Ngân sách (chưa tính giá vốn COGS).",
+  },
+  conversion_rate: {
+    tag: "Ước lượng Proxy",
+    formula: "Tỷ lệ conversions / cumulative reach (khác với click CVR hoặc session CVR).",
+  },
+}
 
 function bulletLines(text) {
   return String(text || "")
@@ -8,161 +41,281 @@ function bulletLines(text) {
 }
 
 function formatDate(value) {
-  if (!value) return "Not available"
-  return new Date(value).toLocaleString()
+  if (!value) return "Chưa có"
+  try {
+    return new Date(value).toLocaleString("vi-VN")
+  } catch {
+    return "Chưa có"
+  }
 }
 
 function Overview() {
-  const { dashboard, health, modelInfo, runHistory, activeReport, loading } = useOutletContext()
-  const cards = dashboard?.kpi_cards || []
-  const topCards = cards.slice(0, 6)
+  const { dashboard, health, modelInfo, status, runHistory, loading, reopenRun } = useOutletContext()
+  const coreCards = useMemo(() => {
+    const cards = dashboard?.kpi_cards || []
+    const byKey = new Map(cards.map((c) => [String(c.key || "").toLowerCase(), c]))
+    return PRIMARY_KPI_ORDER.map((k) => byKey.get(k)).filter(Boolean)
+  }, [dashboard?.kpi_cards])
+  const charts = dashboard?.charts || {}
+  const agentList = dashboard?.agent_status || []
+  const dataAgent = agentList.find((item) => item.name === "Data Analyst Agent")
+  const insightAgent = agentList.find((item) => item.name === "Insight Synthesizer Agent")
   const highlights = [
-    ...bulletLines(dashboard?.agent_status?.[0]?.summary),
-    ...bulletLines(dashboard?.agent_status?.[4]?.summary),
+    ...bulletLines(dataAgent?.summary),
+    ...bulletLines(insightAgent?.summary),
   ].slice(0, 4)
   const recommendation = dashboard?.recommendations?.[0]
-  const reportPreview = String(activeReport?.content || "").split("\n").slice(0, 18).join("\n")
+  const resolvedModel = resolveActualModelInfo(dashboard, status, modelInfo)
+  const latestRunId = dashboard?.last_run?.run_id || runHistory?.[0]?.run_id || "N/A"
+  const completedAt = formatDate(dashboard?.last_run?.completed_at || status?.completed_at)
+  const aspDisplay = charts?.product_matrix?.meta?.asp_display
+  const aspFormatted = aspDisplay
+    ? formatCompactCurrency(aspDisplay, { unit: "VND", fallback: aspDisplay })
+    : null
+
+  const hasCharts = Object.keys(charts).length > 0
 
   return (
-    <div className="space-y-6">
-      <section className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]" data-screen="overview-hero">
-        <div className="rounded-[28px] border border-white/10 bg-gradient-to-br from-blue-500/20 via-slate-900/80 to-violet-500/10 p-7 shadow-[0_0_50px_rgba(37,99,235,0.16)]">
-          <p className="text-xs uppercase tracking-[0.24em] text-blue-200">Overview</p>
-          <h2 className="mt-4 font-headline text-4xl font-bold text-white">Executive-ready AI marketing intelligence</h2>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-slate-300">
-            The system combines deterministic KPI computation, agent-based strategy analysis, market-signal research, and automated executive reporting.
-            Each pipeline run persists analytics artifacts, recommendations, and reports for inspection from the dashboard.
-          </p>
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Pipeline status</p>
-              <p className="mt-2 text-lg font-semibold text-white">{dashboard?.last_run?.status || health?.pipeline_status || "IDLE"}</p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Latest run</p>
-              <p className="mt-2 text-lg font-semibold text-white">{dashboard?.last_run?.run_id || runHistory?.[0]?.run_id || "N/A"}</p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Mode</p>
-              <p className="mt-2 text-lg font-semibold text-white">{modelInfo?.router?.mock_mode ? "Deterministic mock" : "Live providers"}</p>
-            </div>
-          </div>
+    <div className="space-y-6 min-w-0">
+      <section
+        className="rounded-xl border border-line bg-surface px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+        data-screen="overview-hero"
+      >
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink-secondary min-w-0">
+          <span>
+            <span className="text-ink-muted">Phiên:</span>{" "}
+            <strong className="font-mono text-ink-primary">#{latestRunId}</strong>
+          </span>
+          <span>
+            <span className="text-ink-muted">Cập nhật:</span>{" "}
+            <strong className="text-ink-primary tabular-nums">{loading ? "Đang tải..." : completedAt}</strong>
+          </span>
+          <span className="truncate">
+            <span className="text-ink-muted">Mô hình:</span>{" "}
+            <strong className="text-ink-primary">{resolvedModel.modelName}</strong>
+          </span>
+          <span>
+            <span className="text-ink-muted">Báo cáo lưu trữ:</span>{" "}
+            <strong className="text-ink-primary tabular-nums">{health?.processed_reports ?? 0}</strong>
+          </span>
         </div>
 
-        <div className="rounded-[28px] border border-white/10 bg-white/5 p-6 backdrop-blur-xl">
-          <p className="text-xs uppercase tracking-[0.22em] text-slate-400">Latest run facts</p>
-          <dl className="mt-5 space-y-4 text-sm text-slate-300">
-            <div className="flex justify-between gap-4">
-              <dt>Completed at</dt>
-              <dd className="text-right">{formatDate(dashboard?.last_run?.completed_at)}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt>Saved reports</dt>
-              <dd>{health?.processed_reports ?? 0}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt>Primary model</dt>
-              <dd className="text-right">{modelInfo?.primary_model?.name || "N/A"}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt>Fallback provider</dt>
-              <dd className="text-right">{modelInfo?.backup_provider?.name || "N/A"}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt>Latest report</dt>
-              <dd className="max-w-[220px] truncate text-right">{health?.latest_report || "None"}</dd>
-            </div>
-          </dl>
-          <div className="mt-6 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-100">
-            {loading ? "Loading current intelligence snapshot..." : "Dashboard data, run history, and report artifacts are loaded from persisted pipeline outputs."}
+        <Link
+          to="/dashboard/reports"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-text hover:underline whitespace-nowrap shrink-0"
+        >
+          <span>Mở Thư viện Báo cáo</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </section>
+
+      <section className="space-y-3" data-screen="kpi-cards">
+        {coreCards.length ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {coreCards.map((card) => {
+              const key = String(card.key || "").toLowerCase()
+              const formatted = formatKpiCardValue(card)
+              const meta = KPI_META[key] || { tag: "Xác thực", formula: card.description }
+              const displayLabel = key === "units_sold" ? "Số lượng bán & ASP" : card.label
+              const tooltipText = `${meta.formula}${card.description ? ` — ${card.description}` : ""}`
+
+              return (
+                <div
+                  key={card.key}
+                  className="rounded-xl border border-line bg-surface p-5 min-w-0 flex flex-col justify-between"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted truncate">
+                      {displayLabel}
+                    </p>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[11px] font-medium text-ink-muted whitespace-nowrap">
+                        {meta.tag}
+                      </span>
+                      <div className="relative group">
+                        <button
+                          type="button"
+                          aria-label={`Giải thích công thức ${displayLabel}`}
+                          className="inline-flex items-center justify-center rounded-full p-0.5 text-ink-muted hover:text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          <Info className="w-3.5 h-3.5" />
+                        </button>
+                        <div
+                          role="tooltip"
+                          className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-6 z-30 w-64 rounded-lg border border-line bg-surface p-2.5 text-[11px] leading-relaxed text-ink-secondary shadow-lg"
+                        >
+                          {tooltipText}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3">
+                    <p
+                      className="break-words text-xl 2xl:text-2xl font-bold tracking-tight text-ink-primary tabular-nums"
+                      title={formatted.full}
+                    >
+                      {formatted.short}
+                    </p>
+                    {key === "units_sold" && aspFormatted ? (
+                      <p className="mt-1 text-xs font-medium text-ink-secondary tabular-nums">
+                        ASP trung bình: <span className="text-ink-primary font-semibold">{aspFormatted.short}</span>
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <p className="mt-2 text-xs leading-relaxed text-ink-muted line-clamp-2">{card.description}</p>
+                </div>
+              )
+            })}
           </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-line bg-surface p-5 text-sm text-ink-muted">
+            Chưa có dữ liệu KPI. Hãy bấm <strong>Cập nhật phân tích</strong> để tạo số liệu điều hành.
+          </div>
+        )}
+
+        <div className="rounded-xl border border-line bg-elevated/70 px-4 py-2.5 text-xs text-ink-secondary">
+          <span className="font-semibold text-ink-primary">Chỉ số chưa khả dụng (N/A):</span>{" "}
+          <code>AOV</code>, <code>CTR</code>, <code>CPC</code>, <code>true_profit</code>, <code>true_roi</code> và{" "}
+          <code>actual_cpa</code> không được tính do dữ liệu SQLite hiện tại chưa có cột cấp đơn hàng/lượt nhấn (
+          <code>order_id</code>, <code>clicks</code>, <code>impressions</code>, <code>COGS</code>).
         </div>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-screen="kpi-cards">
-        {topCards.length ? (
-          topCards.map((card) => (
-            <div key={card.key} className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
-              <p className="text-xs uppercase tracking-[0.2em] text-slate-400">{card.label}</p>
-              <p className="mt-3 font-headline text-3xl font-bold text-white">{card.display_value}</p>
-              <p className={`mt-2 text-sm ${card.status === "missing" ? "text-amber-300" : "text-slate-400"}`}>{card.description}</p>
+      <section className="space-y-3 min-w-0" data-screen="region-channel-charts">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-ink-primary">Hiệu suất theo Khu vực & Kênh</h2>
+            <p className="text-xs text-ink-muted">Phân bổ doanh thu theo 6 vùng kinh tế, 8 kênh truyền thông và xu hướng theo tháng.</p>
+          </div>
+        </div>
+        {hasCharts ? (
+          <div className="space-y-5">
+            <div className="grid gap-5 xl:grid-cols-2">
+              <div className="min-w-0">
+                <ChartPanel chart={charts.region_breakdown} />
+              </div>
+              <div className="min-w-0">
+                <ChartPanel chart={charts.channel_performance} />
+              </div>
             </div>
-          ))
+            {charts.sales_trend ? (
+              <div className="min-w-0">
+                <ChartPanel chart={charts.sales_trend} />
+              </div>
+            ) : null}
+          </div>
         ) : (
-          <div className="rounded-3xl border border-dashed border-white/10 bg-white/5 p-5 text-sm text-slate-400">
-            No KPI snapshot is available yet. Run the pipeline to populate the executive dashboard.
+          <div className="rounded-xl border border-dashed border-line bg-surface p-6 text-sm text-ink-muted">
+            Chưa có dữ liệu biểu đồ. Hãy bấm <strong>Cập nhật phân tích</strong> để tạo trực quan hóa KPI.
           </div>
         )}
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr_1fr]" data-screen="overview-details">
-        <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl">
-          <h3 className="font-headline text-2xl font-bold text-white">Strategic Highlights</h3>
-          <div className="mt-5 space-y-3">
-            {highlights.map((item) => (
-              <div key={item} className="rounded-2xl border border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-300">
-                {item}
-              </div>
-            ))}
+      <section className="space-y-3 min-w-0" data-screen="campaign-product-charts">
+        <div>
+          <h2 className="text-base font-semibold text-ink-primary">Hiệu suất Chiến dịch & Danh mục Sản phẩm</h2>
+          <p className="text-xs text-ink-muted">Top chiến dịch theo doanh thu/điểm hiệu quả và cơ cấu sản phẩm chủ lực.</p>
+        </div>
+        {hasCharts ? (
+          <div className="grid gap-5 xl:grid-cols-2">
+            <div className="min-w-0">
+              <ChartPanel chart={charts.revenue_by_campaign} />
+            </div>
+            <div className="min-w-0">
+              <ChartPanel chart={charts.campaign_roi} />
+            </div>
+            <div className="min-w-0">
+              <ChartPanel chart={charts.product_sales_ranking} />
+            </div>
+            <div className="min-w-0">
+              <ChartPanel chart={charts.product_matrix} />
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="grid gap-6 xl:grid-cols-2" data-screen="overview-details">
+        <div className="rounded-xl border border-line bg-surface p-5 min-w-0">
+          <h3 className="text-base font-semibold text-ink-primary">Điểm nhấn chiến lược</h3>
+          <div className="mt-4 space-y-2.5">
+            {highlights.length ? (
+              highlights.map((item) => (
+                <div
+                  key={item}
+                  className="rounded-lg border border-line bg-elevated p-3.5 text-xs leading-relaxed text-ink-secondary"
+                >
+                  {item}
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-ink-muted">Chưa có tóm tắt chiến lược.</p>
+            )}
           </div>
         </div>
 
-        <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl">
-          <h3 className="font-headline text-2xl font-bold text-white">Priority Recommendation</h3>
+        <div className="rounded-xl border border-line bg-surface p-5 min-w-0">
+          <h3 className="text-base font-semibold text-ink-primary">Đề xuất ưu tiên</h3>
           {recommendation ? (
-            <div className="mt-5 rounded-2xl border border-blue-400/20 bg-blue-500/10 p-5">
-              <p className="text-lg font-semibold text-white">{recommendation.campaign_name}</p>
-              <p className="mt-3 text-sm leading-7 text-slate-200">{recommendation.rationale}</p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl bg-[#0f1220] p-4 text-sm text-slate-300">
-                  <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Execution</p>
-                  <p className="mt-2">{recommendation.channel}</p>
-                  <p className="mt-2">{recommendation.budget_suggestion}</p>
+            <div className="mt-4 rounded-lg border border-accent/25 bg-accent-soft p-4">
+              <p className="text-base font-semibold text-ink-primary">{recommendation.campaign_name}</p>
+              <p className="mt-2 text-xs leading-relaxed text-ink-secondary">{recommendation.rationale}</p>
+              <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-line bg-surface p-3 text-xs text-ink-secondary">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Thực thi</p>
+                  <p className="mt-1.5 font-medium text-ink-primary">{recommendation.channel}</p>
+                  <p className="mt-1">{recommendation.budget_suggestion}</p>
                 </div>
-                <div className="rounded-2xl bg-[#0f1220] p-4 text-sm text-slate-300">
-                  <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Expected impact</p>
-                  <p className="mt-2">{recommendation.expected_impact}</p>
-                  <p className="mt-2 text-slate-400">Confidence: {recommendation.confidence_level}</p>
+                <div className="rounded-lg border border-line bg-surface p-3 text-xs text-ink-secondary">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Tác động kỳ vọng</p>
+                  <p className="mt-1.5 font-medium text-ink-primary">{recommendation.expected_impact}</p>
+                  <p className="mt-1 text-ink-muted">Độ tin cậy: {recommendation.confidence_level}</p>
                 </div>
               </div>
             </div>
           ) : (
-            <p className="mt-5 text-sm text-slate-400">Run the pipeline to generate strategic recommendations.</p>
+            <p className="mt-4 text-xs text-ink-muted">Chạy phân tích để tạo đề xuất chiến lược.</p>
           )}
-        </div>
-
-        <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl">
-          <h3 className="font-headline text-2xl font-bold text-white">Latest Report Preview</h3>
-          <pre className="mt-5 max-h-[420px] overflow-auto whitespace-pre-wrap rounded-2xl border border-white/10 bg-[#0f1220] p-4 text-sm leading-6 text-slate-300">
-            {reportPreview || "Select or generate a report to preview the executive output."}
-          </pre>
         </div>
       </section>
 
-      <section className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl" data-screen="run-history">
+      <section className="rounded-xl border border-line bg-surface p-5 min-w-0" data-screen="run-history">
         <div className="flex items-center justify-between gap-4">
-          <h3 className="font-headline text-2xl font-bold text-white">Recent Pipeline Runs</h3>
-          <span className="text-xs uppercase tracking-[0.2em] text-slate-500">Persisted artifacts</span>
+          <h3 className="text-base font-semibold text-ink-primary">Lịch sử cập nhật gần đây</h3>
+          <span className="text-[11px] font-medium text-ink-muted">{runHistory.length} phiên gần nhất</span>
         </div>
-        <div className="mt-5 overflow-x-auto">
-          <table className="min-w-full text-left text-sm text-slate-300">
+        <div className="mt-4 overflow-x-auto">
+          <table className="min-w-full text-left text-xs text-ink-secondary">
             <thead>
-              <tr className="border-b border-white/10 text-xs uppercase tracking-[0.18em] text-slate-500">
-                <th className="px-3 py-3">Run ID</th>
-                <th className="px-3 py-3">Status</th>
-                <th className="px-3 py-3">Started</th>
-                <th className="px-3 py-3">Completed</th>
-                <th className="px-3 py-3">Report</th>
+              <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                <th className="px-3 py-2.5">Mã phiên</th>
+                <th className="px-3 py-2.5">Trạng thái</th>
+                <th className="px-3 py-2.5">Bắt đầu</th>
+                <th className="px-3 py-2.5">Hoàn tất</th>
+                <th className="px-3 py-2.5">Báo cáo</th>
+                <th className="px-3 py-2.5 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {runHistory.map((run) => (
-                <tr key={run.run_id} className="border-b border-white/5">
-                  <td className="px-3 py-3 font-semibold text-white">{run.run_id}</td>
-                  <td className="px-3 py-3">{run.status}</td>
-                  <td className="px-3 py-3">{formatDate(run.started_at)}</td>
-                  <td className="px-3 py-3">{formatDate(run.completed_at)}</td>
-                  <td className="px-3 py-3">{run.report_exists ? "Available" : "Missing"}</td>
+                <tr key={run.run_id} className="border-b border-line/60 hover:bg-elevated/60">
+                  <td className="px-3 py-2.5 font-mono font-semibold text-ink-primary">#{run.run_id}</td>
+                  <td className="px-3 py-2.5">{run.status}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{formatDate(run.started_at)}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{formatDate(run.completed_at)}</td>
+                  <td className="px-3 py-2.5">{run.report_exists ? "Có sẵn" : "Thiếu"}</td>
+                  <td className="px-3 py-2.5 text-right">
+                    {reopenRun ? (
+                      <button
+                        type="button"
+                        onClick={() => reopenRun(run.run_id)}
+                        className="rounded-md border border-accent/30 bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent-text hover:bg-accent/15 transition-colors motion-reduce:transition-none"
+                      >
+                        Mở lại
+                      </button>
+                    ) : null}
+                  </td>
                 </tr>
               ))}
             </tbody>

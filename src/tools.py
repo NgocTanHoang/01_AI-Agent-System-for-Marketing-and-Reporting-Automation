@@ -98,13 +98,44 @@ class EnterpriseDataTools:
     def _validate_query(self, query: str) -> str:
         return self.repository.validate_dynamic_query(query)
 
+    def is_vector_db_empty(
+        self,
+        vector_db_path: Optional[str] = None,
+        content_dir: Optional[str] = None,
+    ) -> bool:
+        """Lightweight check whether ChromaDB brand_knowledge or source files are empty."""
+        try:
+            from src.vector_db import get_vector_collection_counts
+
+            counts = get_vector_collection_counts(db_path=vector_db_path)
+            brand_count = counts.get("brand_knowledge")
+            if isinstance(brand_count, int) and brand_count > 0:
+                return False
+        except Exception as exc:
+            logger.debug("Vector count check failed, checking content dir: %s", exc)
+
+        from pathlib import Path
+        from src.config import RAW_DATA_DIR
+
+        target_dir = Path(content_dir) if content_dir else (RAW_DATA_DIR / "marketing_content")
+        if not target_dir.exists():
+            return True
+        for ext in ("*.txt", "*.md"):
+            for file_path in target_dir.glob(ext):
+                try:
+                    if file_path.stat().st_size > 0:
+                        return False
+                except OSError:
+                    continue
+        return True
+
     def query_marketing_db(self, query: str, output_format: str = "markdown") -> str:
         """Query the SQLite marketing intelligence DB with repository guardrails."""
         try:
             validated_query = self._validate_query(query)
             rows = self.repository.execute_safe_query(validated_query)
             if not rows:
-                return "KhÃ´ng tÃ¬m tháº¥y káº¿t quáº£ nÃ o trong Database."
+                return "Không tìm thấy kết quả nào trong Database."
 
             if output_format == "markdown":
                 return tabulate(rows, headers="keys", tablefmt="pipe")
@@ -114,9 +145,9 @@ class EnterpriseDataTools:
         except Exception as exc:
             err_msg = str(exc)
             if "no such column: model" in err_msg.lower():
-                return "Lá»—i: KhÃ´ng cÃ³ cá»™t 'model'. Gá»£i Ã½: HÃ£y dÃ¹ng 'model_name'."
+                return "Lỗi: Không có cột 'model'. Gợi ý: Hãy dùng 'model_name'."
             if "no such column: price" in err_msg.lower():
-                return "Lá»—i: KhÃ´ng cÃ³ cá»™t 'price'. Gá»£i Ã½: DÃ¹ng 'unit_price' trong báº£ng sales hoáº·c 'current_price' trong competitor_products."
+                return "Lỗi: Không có cột 'price'. Gợi ý: Dùng 'unit_price' trong bảng sales hoặc 'current_price' trong competitor_products."
             return f"SQL Error: {err_msg}"
 
 
@@ -124,10 +155,13 @@ class EnterpriseDataTools:
 def search_internet(query: str) -> str:
     """QuÃ©t internet Ä‘á»ƒ láº¥y tÃ­n hiá»‡u xu hÆ°á»›ng má»›i nháº¥t."""
     try:
+        from src.core.search import DDGSSearchTool
+
+        expanded_query = DDGSSearchTool.expand_query(query)
         ddgs_client = DDGS()
-        results = list(ddgs_client.text(query, max_results=5))
+        results = list(ddgs_client.text(expanded_query, max_results=5))
         if not results:
-            return f"KhÃ´ng tÃ¬m tháº¥y káº¿t quáº£ cho: {query}"
+            return f"KhÃ´ng tÃ¬m tháº¥y káº¿t quáº£ cho: {expanded_query}"
 
         formatted = []
         for result in results:
@@ -183,9 +217,8 @@ def search_internal_knowledge(query: str) -> str:
         from src.vector_db import BrandKnowledgeDB
 
         kb = BrandKnowledgeDB()
-        if kb.count() == 0:
-            logger.info("Brand Knowledge Base trá»‘ng. Äang tá»± Ä‘á»™ng index...")
-            kb.index_brand_files()
+        if kb.ensure_brand_knowledge_fresh():
+            logger.info("Brand Knowledge Base Ä‘Ã£ Ä‘Æ°á»£c Ä‘á»“ng bá»™ láº¡i tá»« marketing content.")
         return kb.search(query, n_results=3, score_threshold=0.45)
     except Exception as exc:  # pragma: no cover - vector runtime dependent
         logger.error("search_internal_knowledge failed: %s", exc)

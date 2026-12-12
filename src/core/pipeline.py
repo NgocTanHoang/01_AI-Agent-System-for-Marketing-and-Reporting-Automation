@@ -1,342 +1,166 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import asyncio
-import json
 import threading
 import time
 import uuid
-from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from src.config import load_pipeline_settings, setup_logging
 from src.memory import count_signals_for_run, log_run, write_signal
+from src.observability.tracer import JSONLTraceLogger, PipelineTraceRecord
+from src.rag.context_budget import estimate_tokens
 from src.core.agents import MarketingAgents
+from src.core.knowledge import MarketingDomainIntelligenceLayer
 from src.core.metrics import MetricsTool
+from src.core.prompts import PromptRegistry
 from src.core.router_agent import MarketingRouterAgent
-from src.core.reporting import ReportExportTool, format_currency
+from src.core.reporting import ReportExportTool
 from src.core.repository import DatabaseTool
-from src.core.schemas import AgentLogEntry, AgentStatus, ArtifactPayload, DashboardData, KPIValue, PipelineState
+from src.core.schemas import AgentLogEntry, AgentStatus, ArtifactPayload, PipelineState
+from src.core.sql_scope import resolve_sales_scope, scoped_sales_snapshot
+from src.core.llm import LLMResponse, ModelRouterTool
+from src.core.tool_registry import ToolRegistry, build_default_tool_registry
+from src.core.fallbacks import (
+    get_campaign_performance_fallback,
+    get_creative_researcher_fallback,
+    get_data_analyst_fallback,
+    get_insight_synthesizer_fallback,
+    get_market_research_fallback,
+    get_product_strategy_fallback,
+)
 from src.core.search import DDGSSearchTool
-from src.core.llm import ModelRouterTool
 from src.runtime_data import build_signal_fallback_entries
 from src.tools import EnterpriseDataTools
 
+# Refactored modular imports
+from src.core.utils.string_cleaner import clean_display_text, format_chat_response, normalize_text
+from src.core.utils.dashboard_builder import build_dashboard, build_chart_artifact, build_document_artifact
+from src.core.utils.state_manager import PipelineStateManager
+from src.rag.runtime_adapter import RetrievalGateway
 
 logger = setup_logging("core_pipeline")
 
 
 class CorePipelineService:
-    def __init__(self, repository: DatabaseTool | None = None) -> None:
+    def __init__(
+        self,
+        repository: DatabaseTool | None = None,
+        knowledge_db: Any | None = None,
+        memory_db_path: str | Path | None = None,
+        knowledge_layer: MarketingDomainIntelligenceLayer | None = None,
+        prompt_registry: PromptRegistry | None = None,
+        tool_registry: ToolRegistry | None = None,
+        retrieval_gateway: RetrievalGateway | None = None,
+        rag_v2_enabled: bool | None = None,
+    ) -> None:
         self.repository = repository or DatabaseTool()
-        self.metrics_tool = MetricsTool()
+        self.memory_db_path = str(memory_db_path) if memory_db_path else None
+        self.knowledge_layer = knowledge_layer or MarketingDomainIntelligenceLayer()
+        self.prompt_registry = prompt_registry or PromptRegistry()
+        self.metrics_tool = MetricsTool(knowledge_layer=self.knowledge_layer)
         self.router = ModelRouterTool()
-        self.router_agent = MarketingRouterAgent(
-            model_router=self.router,
-            data_tools=EnterpriseDataTools(db_path=str(self.repository.db_path)),
-        )
         self.search_tool = DDGSSearchTool()
-        self.agents = MarketingAgents(self.router)
         self.report_exporter = ReportExportTool()
         self.settings = load_pipeline_settings()
-        self.state = PipelineState()
-        self.agent_logs: list[AgentLogEntry] = []
+        self.router_agent = MarketingRouterAgent(
+            model_router=self.router,
+            knowledge_db=knowledge_db,
+            data_tools=EnterpriseDataTools(db_path=str(self.repository.db_path)),
+            prompt_registry=self.prompt_registry,
+            knowledge_layer=self.knowledge_layer,
+        )
+        self.retrieval_gateway = retrieval_gateway or RetrievalGateway(
+            rag_v2_enabled=rag_v2_enabled,
+            settings=self.settings,
+            knowledge_layer=self.knowledge_layer,
+            legacy_vector_db_getter=self.router_agent._get_or_init_knowledge_db,
+        )
+        self.tool_registry = tool_registry or build_default_tool_registry(
+            repository=self.repository,
+            knowledge_layer=self.knowledge_layer,
+            search_tool=self.search_tool,
+            metrics_tool=self.metrics_tool,
+            report_exporter=self.report_exporter,
+            data_tools_getter=lambda: self.router_agent.data_tools,
+            vector_db_getter=self.router_agent._get_or_init_knowledge_db,
+            retrieval_gateway=self.retrieval_gateway,
+        )
+        self.router_agent.retrieval_gateway = self.retrieval_gateway
+        self.router_agent.tool_registry = self.tool_registry
+        self.agents = MarketingAgents(
+            self.router,
+            prompt_registry=self.prompt_registry,
+            knowledge_layer=self.knowledge_layer,
+            settings=self.settings,
+        )
         self.lock = threading.Lock()
-        self.state_file = self.repository.processed_dir / "pipeline_state.json"
-        self.legacy_state_files = [
-            self.repository.processed_dir / "core_pipeline_state.json",
-            self.repository.processed_dir / "obsidian_pipeline_state.json",
-        ]
-        self._restore_state()
+        self.state_manager = PipelineStateManager(self.repository)
+        self.trace_logger = JSONLTraceLogger(trace_dir=self.repository.processed_dir / "traces")
 
-    def _path_in_processed_dir(self, path_value: str | None) -> bool:
-        if not path_value:
-            return False
-        try:
-            return Path(path_value).resolve().is_relative_to(self.repository.processed_dir.resolve())
-        except Exception:
-            return False
+    def update_runtime_settings(self, changes: dict[str, Any]) -> None:
+        with self.lock:
+            if self.state.status == "RUNNING":
+                raise RuntimeError("Settings cannot change while the pipeline is running.")
+            if "mock_mode" in changes:
+                self.router.mock_mode = bool(changes["mock_mode"])
+            retrieval = self.settings["retrieval"]
+            if "rag_v2_enabled" in changes:
+                retrieval["rag_v2_enabled"] = bool(changes["rag_v2_enabled"])
+                self.retrieval_gateway.set_enabled(retrieval["rag_v2_enabled"])
+            if "retrieval_mode" in changes:
+                retrieval["retrieval_mode"] = changes["retrieval_mode"]
+            if "top_k" in changes:
+                retrieval["final_top_k"] = changes["top_k"]
+            for field in ("default_language", "market_topic"):
+                if field in changes:
+                    self.settings["pipeline"][field] = changes[field]
 
-    def _load_dashboard_payload(self, run_id: str) -> dict[str, Any] | None:
-        return self.repository.load_dashboard_artifact(run_id)
+    @property
+    def state(self) -> PipelineState:
+        return self.state_manager.state
 
-    def _latest_persisted_run(self) -> dict[str, Any] | None:
-        runs = self.repository.list_runs(limit=20)
-        if not runs:
-            return None
-        for run in runs:
-            if run.get("status", "").upper() == "COMPLETED":
-                return run
-        return runs[0]
+    @state.setter
+    def state(self, value: PipelineState) -> None:
+        self.state_manager.state = value
 
-    def _restore_latest_persisted_run(self) -> bool:
-        latest = self._latest_persisted_run()
-        if not latest:
-            return False
-        dashboard_payload = self._load_dashboard_payload(latest["run_id"])
-        if not dashboard_payload:
-            return False
+    @property
+    def agent_logs(self) -> list[AgentLogEntry]:
+        return self.state_manager.agent_logs
 
-        last_run = dashboard_payload.get("last_run", {})
-        started_at = last_run.get("started_at")
-        completed_at = last_run.get("completed_at")
-        self.state = PipelineState(
-            run_id=latest["run_id"],
-            status=str(latest.get("status", "COMPLETED")).upper(),
-            started_at=datetime.fromisoformat(started_at) if started_at else None,
-            completed_at=datetime.fromisoformat(completed_at) if completed_at else None,
-            report_path=latest.get("report_path"),
-            dashboard_path=str(self.repository.runs_dir / f"{latest['run_id']}_dashboard.json"),
-            error=None,
-            agent_status=[AgentStatus.model_validate(item) for item in dashboard_payload.get("agent_status", [])],
-            route_trace=dashboard_payload.get("route_trace", {}),
-            response_markdown=dashboard_payload.get("response_markdown"),
-            artifact=ArtifactPayload.model_validate(dashboard_payload["artifact"]) if dashboard_payload.get("artifact") else None,
-        )
-        self._save_state()
-        return True
-
-    def _ensure_persisted_state(self) -> None:
-        if self.state.status in {"RUNNING", "FAILED"}:
-            return
-        if self.state.run_id and self._path_in_processed_dir(self.state.dashboard_path) and Path(self.state.dashboard_path).exists():
-            return
-        self._restore_latest_persisted_run()
-
-    def _restore_state(self) -> None:
-        state_path = self.state_file if self.state_file.exists() else next((path for path in self.legacy_state_files if path.exists()), None)
-        if state_path is None:
-            self._restore_latest_persisted_run()
-            return
-        try:
-            restored = PipelineState.model_validate_json(state_path.read_text(encoding="utf-8"))
-            if restored.status == "RUNNING":
-                restored.status = "FAILED"
-                restored.completed_at = datetime.utcnow()
-                restored.error = "Pipeline state was restored after process restart during an active run."
-                for agent in restored.agent_status:
-                    if agent.status == "running":
-                        agent.status = "failed"
-                        agent.error = restored.error
-            self.state = restored
-            self._ensure_persisted_state()
-            if self.state.run_id:
-                self.agent_logs = [
-                    AgentLogEntry.model_validate(item)
-                    for item in self.get_agent_logs(run_id=self.state.run_id)
-                ]
-        except Exception as exc:
-            logger.warning("Failed to restore pipeline state from %s: %s", self.state_file, exc)
-            self._restore_latest_persisted_run()
-
-    def _save_state(self) -> None:
-        self.state_file.write_text(
-            self.state.model_dump_json(indent=2),
-            encoding="utf-8",
-        )
+    @agent_logs.setter
+    def agent_logs(self, value: list[AgentLogEntry]) -> None:
+        self.state_manager.agent_logs = value
 
     def _log_agent(self, run_id: str, agent_name: str, status: str, message: str) -> None:
-        entry = AgentLogEntry(
-            run_id=run_id,
-            agent_name=agent_name,
-            status=status,
-            message=message,
-        )
-        self.agent_logs.append(entry)
-        logger.info("[%s] %s: %s", agent_name, status, message)
+        self.state_manager.log_agent(run_id, agent_name, status, message)
 
     def _set_agent_status(self, name: str, status: str, **kwargs: Any) -> None:
-        existing = next((item for item in self.state.agent_status if item.name == name), None)
-        if existing is None:
-            agent = AgentStatus(name=name, status=status, **kwargs)
-            self.state.agent_status.append(agent)
-        else:
-            existing.status = status
-            for key, value in kwargs.items():
-                setattr(existing, key, value)
-            existing.updated_at = datetime.utcnow()
-        self._save_state()
+        self.state_manager.set_agent_status(name, status, **kwargs)
+
+    def _log_reasoning(self, run_id: str, agent_name: str, reasoning_content: str | None) -> None:
+        if reasoning_content:
+            self.state_manager.log_agent(run_id, agent_name, "reasoning", reasoning_content)
 
     def get_status(self) -> PipelineState:
-        self._ensure_persisted_state()
-        return self.state
+        return self.state_manager.get_status()
 
     def get_agent_logs(self, run_id: str | None = None) -> list[dict[str, Any]]:
-        records = self.agent_logs
-        if run_id:
-            records = [item for item in records if item.run_id == run_id]
-        if records:
-            return [item.model_dump(mode="json") for item in records]
+        return self.state_manager.get_agent_logs(run_id)
 
-        target_run = run_id or self.state.run_id
-        if not target_run:
-            return []
-        return self.repository.load_agent_logs(target_run)
+    def get_dashboard_data(self, run_id: str | None = None) -> dict[str, Any]:
+        return self.state_manager.get_dashboard_data(run_id)
 
-    def _build_kpi_cards(self, metrics: dict[str, Any]) -> list[KPIValue]:
-        missing = metrics["unavailable_metrics"]
-        return [
-            KPIValue(
-                key="revenue",
-                label="Doanh thu",
-                value=metrics["revenue"],
-                display_value=format_currency(metrics["revenue"]),
-                unit="VND",
-                description="Tá»•ng doanh thu tá»« dá»¯ liá»‡u bÃ¡n hÃ ng.",
-            ),
-            KPIValue(
-                key="units_sold",
-                label="Sá»‘ lÆ°á»£ng bÃ¡n",
-                value=metrics["units_sold"],
-                display_value=f"{metrics['units_sold']:,}",
-                description="Tá»•ng sá»‘ sáº£n pháº©m Ä‘Ã£ bÃ¡n trong táº­p dá»¯ liá»‡u.",
-            ),
-            KPIValue(
-                key="profit",
-                label="Lá»£i nhuáº­n",
-                value=metrics["profit"],
-                display_value=format_currency(metrics["profit"]),
-                unit="VND",
-                description="Doanh thu trá»« tá»•ng chi tiÃªu marketing.",
-            ),
-            KPIValue(
-                key="conversion_rate",
-                label="Tá»· lá»‡ chuyá»ƒn Ä‘á»•i",
-                value=metrics["conversion_rate"],
-                display_value=f"{(metrics['conversion_rate'] or 0):.2%}",
-                description="Sá»‘ chuyá»ƒn Ä‘á»•i chia cho Ä‘á»™ phá»§ chiáº¿n dá»‹ch.",
-            ),
-            KPIValue(
-                key="roas",
-                label="ROAS",
-                value=metrics["ROAS"],
-                display_value=f"{(metrics['ROAS'] or 0):.2f}x",
-                description="Doanh thu chia cho tá»•ng chi phÃ­ chiáº¿n dá»‹ch.",
-            ),
-            KPIValue(
-                key="roi",
-                label="ROI",
-                value=metrics["ROI"],
-                display_value=f"{(metrics['ROI'] or 0):.2f}x",
-                description="Lá»£i nhuáº­n chia cho tá»•ng chi phÃ­ chiáº¿n dá»‹ch.",
-            ),
-            KPIValue(
-                key="ctr",
-                label="CTR",
-                value=None,
-                display_value="Thiáº¿u dá»¯ liá»‡u",
-                status="missing",
-                description=missing["CTR"],
-            ),
-            KPIValue(
-                key="cpc",
-                label="CPC",
-                value=None,
-                display_value="Thiáº¿u dá»¯ liá»‡u",
-                status="missing",
-                description=missing["CPC"],
-            ),
-        ]
-
-    def _build_dashboard(
-        self,
-        run_id: str,
-        metrics: dict[str, Any],
-        agent_status: list[AgentStatus],
-        insights: list[str],
-        recommendations: list[Any],
-    ) -> DashboardData:
-        product_labels = list(metrics["product_units"].keys())[:8]
-        product_units = [metrics["product_units"][label] for label in product_labels]
-        campaign_labels = [row["campaign_name"] for row in metrics["campaign_success_score"]["top_campaigns"]]
-        campaign_scores = [row["campaign_success_score"] for row in metrics["campaign_success_score"]["top_campaigns"]]
-        revenue_by_campaign_labels = [row["campaign_name"] for row in metrics["campaign_sales"][:8]]
-        revenue_by_campaign_values = [round(row["revenue"], 2) for row in metrics["campaign_sales"][:8]]
-        sales_trend_labels = list(metrics["monthly_revenue"].keys())
-        sales_trend_values = list(metrics["monthly_revenue"].values())
-
-        charts = {
-            "revenue_by_campaign": {
-                "chart_type": "bar",
-                "title": "Doanh thu theo chiáº¿n dá»‹ch",
-                "labels": revenue_by_campaign_labels,
-                "datasets": [{"label": "Doanh thu", "data": revenue_by_campaign_values, "backgroundColor": "#5b7cfa"}],
-                "meta": {},
-            },
-            "product_sales_ranking": {
-                "chart_type": "bar",
-                "title": "Xáº¿p háº¡ng doanh sá»‘ sáº£n pháº©m",
-                "labels": product_labels,
-                "datasets": [{"label": "Sá»‘ lÆ°á»£ng bÃ¡n", "data": product_units, "backgroundColor": "#8b5cf6"}],
-                "meta": {},
-            },
-            "campaign_roi": {
-                "chart_type": "bar",
-                "title": "Äiá»ƒm hiá»‡u quáº£ chiáº¿n dá»‹ch",
-                "labels": campaign_labels,
-                "datasets": [{"label": "Äiá»ƒm hiá»‡u quáº£", "data": campaign_scores, "backgroundColor": "#3b82f6"}],
-                "meta": {},
-            },
-            "sales_trend": {
-                "chart_type": "line",
-                "title": "Xu hÆ°á»›ng doanh thu",
-                "labels": sales_trend_labels,
-                "datasets": [{"label": "Doanh thu", "data": sales_trend_values, "borderColor": "#60a5fa", "backgroundColor": "rgba(96,165,250,0.15)"}],
-                "meta": {},
-            },
-            "conversion_funnel": {
-                "chart_type": "funnel",
-                "title": "Phá»…u chuyá»ƒn Ä‘á»•i",
-                "labels": ["Äá»™ phá»§", "Chuyá»ƒn Ä‘á»•i", "Sá»‘ lÆ°á»£ng bÃ¡n"],
-                "datasets": [{"label": "Phá»…u xá»­ lÃ½", "data": [metrics["transactions"] * 50, metrics["CPA/CAC"] and round(metrics["total_marketing_spend"] / metrics["CPA/CAC"]) or 0, metrics["units_sold"]], "backgroundColor": ["#4f46e5", "#6366f1", "#8b5cf6"]}],
-                "meta": {},
-            },
-            "product_matrix": {
-                "chart_type": "scatter",
-                "title": "Ma tráº­n sáº£n pháº©m",
-                "labels": product_labels,
-                "datasets": [
-                    {
-                        "label": "Sáº£n pháº©m",
-                        "data": [{"x": metrics["product_units"][label], "y": round(metrics["product_revenue"][label], 2), "label": label} for label in product_labels],
-                        "backgroundColor": "#38bdf8",
-                    }
-                ],
-                "meta": {},
-            },
-            "channel_performance": {
-                "chart_type": "radar",
-                "title": "Hiá»‡u quáº£ kÃªnh",
-                "labels": [row["channel"] for row in metrics["campaign_success_score"]["top_campaigns"]],
-                "datasets": [
-                    {"label": "ROI", "data": [row["roi"] for row in metrics["campaign_success_score"]["top_campaigns"]], "borderColor": "#818cf8"},
-                    {"label": "Chuyá»ƒn Ä‘á»•i", "data": [row["conversions"] for row in metrics["campaign_success_score"]["top_campaigns"]], "borderColor": "#c084fc"},
-                ],
-                "meta": {},
-            },
-        }
-
-        return DashboardData(
-            kpi_cards=self._build_kpi_cards(metrics),
-            charts=charts,
-            agent_status=agent_status,
-            insights=insights,
-            recommendations=recommendations,
-            last_run={
-                "run_id": run_id,
-                "status": self.state.status,
-                "started_at": self.state.started_at.isoformat() if self.state.started_at else None,
-                "completed_at": self.state.completed_at.isoformat() if self.state.completed_at else None,
-                "report_path": self.state.report_path,
-            },
-            route_trace=self.state.route_trace,
-        )
+    def get_run_history(self, limit: int = 20) -> list[dict[str, Any]]:
+        return self.state_manager.get_run_history(limit)
 
     def _ensure_signal_updates(self, report_content: str, run_id: str) -> int:
         recent_count = count_signals_for_run(
             run_id=run_id,
             minutes=self.settings["pipeline"]["signal_recent_window_minutes"],
+            db_path=self.memory_db_path,
         )
         if recent_count >= 3:
             return recent_count
@@ -347,405 +171,914 @@ class CorePipelineService:
                 insight_type=entry["insight_type"],
                 learning_content=entry["learning_content"],
                 run_id=run_id,
+                db_path=self.memory_db_path,
             )
-            if "âœ“" in result or "Ã¢Å“â€¦" in result:
+            if "✔" in result or "✅" in result:
                 success_count += 1
         return success_count
 
     @staticmethod
-    def _normalize_text(value: str | None) -> str:
-        return (value or "").strip().lower()
+    def _evidence_is_empty(evidence: Any) -> bool:
+        sql_empty = not (evidence.sql_evidence or "").strip()
+        vector_empty = not (evidence.vector_evidence or "").strip()
+        if evidence.route == "sql":
+            return sql_empty
+        if evidence.route == "vector":
+            return vector_empty
+        return sql_empty and vector_empty
+
+    def _relax_query(self, original_query: str, attempt: int, route: str) -> str:
+        relaxation_hints = [
+            "Remove specific product names or date filters and use broader category terms.",
+            "Use the most generic Vietnamese or English marketing keywords only.",
+            "Simplify to a single broad noun (e.g., 'doanh thu', 'campaign', 'brand').",
+        ]
+        hint = relaxation_hints[min(attempt, len(relaxation_hints) - 1)]
+        system_prompt, user_prompt, tpl = self.prompt_registry.render(
+            "query_relaxation",
+            original_query=original_query,
+            route=route,
+            hint=hint,
+        )
+        response = self.router.complete(
+            agent_name="Query Relaxation Helper",
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            fallback_builder=lambda: original_query,
+            profile="routing",
+            task_type=tpl.task,  # type: ignore[arg-type]
+            prompt_version=tpl.version,
+        )
+        relaxed = response.content.strip()
+        return relaxed if len(relaxed) > 3 else original_query
+
+    def _gather_evidence_with_retry(
+        self,
+        active_query: str,
+        run_id: str,
+        max_retries: int = 3,
+    ) -> Any:
+        from src.core.router_agent import RouteEvidence
+        current_query = active_query
+        route_evidence: RouteEvidence | None = None
+
+        for attempt in range(max_retries + 1):
+            route_evidence = self.router_agent.gather_evidence(current_query)
+            if not self._evidence_is_empty(route_evidence):
+                if attempt > 0:
+                    logger.info("Evidence retrieval succeeded on retry %d with relaxed query: '%s'", attempt, current_query)
+                return route_evidence
+
+            if attempt < max_retries:
+                logger.warning("Evidence empty on attempt %d/%d for query '%s' (route=%s). Relaxing query.", attempt + 1, max_retries + 1, current_query, route_evidence.route)
+                self._log_agent(run_id, "Router Agent", "reasoning", f"Evidence empty on attempt {attempt + 1}. Relaxing query for retry.")
+                current_query = self._relax_query(active_query, attempt, route_evidence.route)
+            else:
+                logger.warning("Evidence still empty after %d attempts. Proceeding with static fallbacks.", max_retries + 1)
+                self._log_agent(run_id, "Router Agent", "reasoning", f"Evidence empty after {max_retries + 1} attempts. Activating static fallbacks.")
+
+        return route_evidence
 
     def _needs_web_search(self, user_query: str, route: str) -> bool:
-        normalized = self._normalize_text(user_query)
-        market_keywords = (
-            "trend",
-            "xu hÆ°á»›ng",
-            "xu huong",
-            "thá»‹ trÆ°á»ng",
-            "thi truong",
-            "insight",
-            "Ä‘á»‘i thá»§",
-            "doi thu",
-            "cáº¡nh tranh",
-            "canh tranh",
-            "benchmark",
-            "market",
-            "ngÃ nh",
-            "nganh",
-        )
+        normalized = normalize_text(user_query)
+        market_keywords = ("trend", "xu hướng", "xu huong", "thị trường", "thi truong", "insight", "đối thủ", "doi thu", "cạnh tranh", "canh tranh", "benchmark", "market", "ngành", "nganh")
         return route in {"sql", "hybrid"} or any(keyword in normalized for keyword in market_keywords)
 
     def _detect_artifact_request(self, user_query: str) -> str | None:
-        normalized = self._normalize_text(user_query)
-        chart_keywords = (
-            "biá»ƒu Ä‘á»“",
-            "bieu do",
-            "chart",
-            "dashboard",
-            "visual",
-            "trá»±c quan",
-            "truc quan",
-            "báº£ng sá»‘ liá»‡u",
-            "bang so lieu",
-            "xuáº¥t báº£ng",
-            "xuat bang",
-        )
-        document_keywords = (
-            "brief",
-            "ká»‹ch báº£n",
-            "kich ban",
-            "script",
-            "tÃ i liá»‡u",
-            "tai lieu",
-            "document",
-            "báº£n tháº£o",
-            "ban thao",
-            "proposal",
-        )
+        normalized = normalize_text(user_query)
+        chart_keywords = ("biểu đồ", "bieu do", "chart", "dashboard", "visual", "trực quan", "truc quan", "bảng số liệu", "bang so lieu", "xuất bảng", "xuat bang")
+        document_keywords = ("brief", "kịch bản", "kich ban", "script", "tài liệu", "tai lieu", "document", "bản thảo", "ban thao", "proposal")
         if any(keyword in normalized for keyword in chart_keywords):
             return "chart"
         if any(keyword in normalized for keyword in document_keywords):
             return "document"
         return None
 
-    def _build_chat_response(
-        self,
-        route_trace: dict[str, Any],
-        outputs: dict[str, str],
-        artifact_type: str | None,
-    ) -> str:
-        route = route_trace.get("route", "hybrid")
-        route_label = {
-            "sql": "SQL",
-            "vector": "Vector Search",
-            "hybrid": "Hybrid",
-        }.get(route, route.upper())
-        synthesis = (outputs.get("Insight Synthesizer Agent") or "").strip()
-        lines = [
-            "### Pháº£n há»“i nhanh",
-            f"- Luá»“ng xá»­ lÃ½: **{route_label}**.",
-        ]
-        if route_trace.get("sql_query"):
-            lines.append("- Dá»¯ liá»‡u Ä‘Ã£ Ä‘Æ°á»£c Ä‘á»‘i chiáº¿u tá»« SQLite marketing vá»›i guardrail chá»‰-Ä‘á»c.")
-        if route_trace.get("vector_evidence"):
-            lines.append("- Há»‡ thá»‘ng Ä‘Ã£ tham chiáº¿u tri thá»©c thÆ°Æ¡ng hiá»‡u ná»™i bá»™ tá»« ChromaDB.")
-        if synthesis:
-            lines.extend(line for line in synthesis.splitlines() if line.strip())
-        if artifact_type == "chart":
-            lines.append("- MÃ¬nh Ä‘Ã£ Ä‘Ã­nh kÃ¨m artifact trá»±c quan á»Ÿ panel bÃªn pháº£i Ä‘á»ƒ báº¡n xem sá»‘ liá»‡u nhanh hÆ¡n.")
-        elif artifact_type == "document":
-            lines.append("- MÃ¬nh Ä‘Ã£ Ä‘Ã­nh kÃ¨m báº£n tháº£o ná»™i dung á»Ÿ panel bÃªn pháº£i Ä‘á»ƒ báº¡n tiáº¿p tá»¥c chá»‰nh sá»­a.")
-        return "\n".join(lines)
+    _COMPLEX_SIGNALS = frozenset(["brief", "concept", "strategy", "campaign idea", "report", "hooks", "creative", "swot", "tổng hợp", "chiến lược", "comprehensive", "multi-agent", "toàn diện", "action plan", "marketing plan", "content calendar", "messaging framework", "guideline", "brand guideline", "playbook", "cẩm nang", "cam nang", "messaging", "gợi ý", "goi y", "tone of voice"])
+    _SIMPLE_SIGNALS = frozenset(["list", "show", "get", "check", "lookup", "liệt kê", "hiển thị", "tra cứu", "kiểm tra", "bao nhiêu", "how many", "what is", "which", "top", "best", "worst", "doanh thu", "revenue", "roi", "roas", "kpi", "conversion", "units sold", "asp", "aov", "tính"])
+    _KPI_SIGNALS = frozenset(["kpi", "aov", "asp", "ctr", "cpc", "roas", "roi", "cpa", "cac", "doanh thu", "revenue", "ngân sách", "ngan sach", "budget", "lợi nhuận", "loi nhuan", "profit", "sản lượng", "san luong", "units", "conversion"])
 
-    def _build_chart_artifact(
-        self,
-        run_id: str,
-        metrics: dict[str, Any],
-        recommendations: list[Any],
-        insights: list[str],
-    ) -> ArtifactPayload:
-        dashboard = self._build_dashboard(
-            run_id=run_id,
-            metrics=metrics,
-            agent_status=self.state.agent_status,
-            insights=insights,
-            recommendations=recommendations,
-        )
-        selected_charts = {
-            key: value
-            for key, value in dashboard.charts.items()
-            if key in {"revenue_by_campaign", "product_sales_ranking", "campaign_roi", "sales_trend"}
-        }
-        return ArtifactPayload(
-            type="chart",
-            title="Báº£ng Ä‘iá»u khiá»ƒn marketing theo yÃªu cáº§u",
-            markdown="### TÃ³m táº¯t trá»±c quan\n- CÃ¡c biá»ƒu Ä‘á»“ bÃªn dÆ°á»›i táº­p trung vÃ o doanh thu, sáº£n pháº©m, ROI vÃ  xu hÆ°á»›ng bÃ¡n hÃ ng.",
-            kpi_cards=dashboard.kpi_cards[:4],
-            charts=selected_charts,
-            meta={"run_id": run_id},
-        )
+    @classmethod
+    def _is_kpi_query(cls, user_query: str) -> bool:
+        q = (user_query or "").lower()
+        return any(sig in q for sig in cls._KPI_SIGNALS)
 
-    def _build_document_fallback(
-        self,
-        user_query: str,
-        route_trace: dict[str, Any],
-        outputs: dict[str, str],
-    ) -> str:
-        sections = [
-            "# TÃ i liá»‡u marketing theo yÃªu cáº§u",
-            "",
-            "## Má»¥c tiÃªu",
-            f"- YÃªu cáº§u gá»‘c: {user_query}",
-            "",
-            "## CÄƒn cá»© dá»¯ liá»‡u",
-        ]
-        if route_trace.get("sql_evidence"):
-            sections.append("- ÄÃ£ tham chiáº¿u dá»¯ liá»‡u hiá»‡u suáº¥t vÃ  doanh thu tá»« SQLite marketing.")
-        if route_trace.get("vector_evidence"):
-            sections.append("- ÄÃ£ tham chiáº¿u tone-of-voice vÃ  tri thá»©c thÆ°Æ¡ng hiá»‡u ná»™i bá»™ tá»« ChromaDB.")
-        sections.extend(
-            [
-                "",
-                "## Báº£n tháº£o Ä‘á» xuáº¥t",
-                outputs.get("Insight Synthesizer Agent", "Dá»¯ liá»‡u chÆ°a Ä‘á»§ Ä‘á»ƒ táº¡o báº£n tháº£o hoÃ n chá»‰nh."),
-            ]
-        )
-        return "\n".join(sections)
+    @staticmethod
+    def _detect_out_of_range_temporal_query(user_query: str, snapshot: dict[str, Any]) -> dict[str, Any] | None:
+        import re
 
-    def _build_document_artifact(
+        q = (user_query or "").strip()
+        years = [int(y) for y in re.findall(r"\b(20\d{2})\b", q)]
+        if not years:
+            return None
+
+        sales_dates = [str(r.get("launch_date") or "")[:10] for r in (snapshot.get("sales") or []) if r.get("launch_date")]
+        perf_months = [str(r.get("month_period") or "")[:7] for r in (snapshot.get("sales_performance") or []) if r.get("month_period")]
+        all_dates = [d for d in sales_dates if len(d) >= 4]
+        min_date = min(all_dates) if all_dates else (f"{min(perf_months)}-01" if perf_months else "2024-07-20")
+        max_date = max(all_dates) if all_dates else (f"{max(perf_months)}-28" if perf_months else "2026-07-06")
+        if perf_months:
+            max_perf = max(perf_months) + "-31"
+            if max_perf > max_date:
+                max_date = max(perf_months) + "-28"
+
+        min_year = int(min_date[:4])
+        max_year = int(max_date[:4])
+        max_month = int(max_date[5:7]) if len(max_date) >= 7 else 12
+
+        q_match = re.search(r"(?:quý|quy|q)\s*([1-4])", q, flags=re.IGNORECASE)
+        req_quarter = int(q_match.group(1)) if q_match else None
+
+        for yr in years:
+            out_of_range = yr < min_year or yr > max_year
+            if not out_of_range and yr == max_year and req_quarter is not None:
+                quarter_start_month = (req_quarter - 1) * 3 + 1
+                if quarter_start_month > max_month:
+                    out_of_range = True
+            if out_of_range:
+                label = f"quý {req_quarter} năm {yr}" if req_quarter else f"năm {yr}"
+                return {
+                    "status": "INSUFFICIENT_EVIDENCE",
+                    "can_answer": False,
+                    "reason_codes": ["TEMPORAL_OUT_OF_DATA_RANGE"],
+                    "missing_information": [
+                        f"Không có dữ liệu doanh thu cho {label}. Dữ liệu bán hàng hiện có chỉ phủ từ {min_date} đến {max_date}."
+                    ],
+                    "recommended_next_action": f"Vui lòng đặt câu hỏi trong khoảng thời gian có dữ liệu ({min_date} đến {max_date}) hoặc nạp bổ sung dữ liệu cho {label}.",
+                }
+        return None
+
+    def _is_simple_lookup(self, user_query: str) -> bool:
+        q = user_query.lower().strip()
+        if len(q) < 20:
+            return True
+        if any(sig in q for sig in self._COMPLEX_SIGNALS):
+            return False
+        if any(sig in q for sig in self._SIMPLE_SIGNALS):
+            return True
+        return False
+
+    def _build_agent_scoped_inputs(
         self,
-        run_id: str,
-        user_query: str,
-        route_trace: dict[str, Any],
-        outputs: dict[str, str],
-    ) -> ArtifactPayload:
-        prompt = (
-            "Báº¡n Ä‘ang soáº¡n má»™t tÃ i liá»‡u marketing theo yÃªu cáº§u ngÆ°á»i dÃ¹ng. "
-            "HÃ£y viáº¿t báº±ng tiáº¿ng Viá»‡t, sáº¡ch, gá»n, dÃ¹ng Markdown dá»… Ä‘á»c. "
-            "Chá»‰ táº­p trung vÃ o ná»™i dung thá»±c thi trá»±c tiáº¿p, khÃ´ng viáº¿t lan man, khÃ´ng quÃ¡ 350 tá»«.\n\n"
-            f"YÃªu cáº§u ngÆ°á»i dÃ¹ng: {user_query}\n"
-            f"Ngá»¯ cáº£nh Ä‘á»‹nh tuyáº¿n: {json.dumps(route_trace, ensure_ascii=False)}\n"
-            f"Tá»•ng há»£p chiáº¿n lÆ°á»£c: {outputs.get('Insight Synthesizer Agent', '')}\n"
-            f"PhÃ¢n tÃ­ch sáº£n pháº©m: {outputs.get('Product Strategy Agent', '')}\n"
-            f"PhÃ¢n tÃ­ch chiáº¿n dá»‹ch: {outputs.get('Campaign Performance Agent', '')}\n"
-        )
-        document_result = self.router.complete(
-            agent_name="Artifact Composer Agent",
-            system_prompt=(
-                "Báº¡n lÃ  chuyÃªn gia biÃªn soáº¡n tÃ i liá»‡u marketing. "
-                "Chá»‰ tráº£ vá» Markdown thuáº§n báº±ng tiáº¿ng Viá»‡t, khÃ´ng bá»c code fence. "
-                "Náº¿u evidence khÃ´ng Ä‘á»§ thÃ¬ ghi rÃµ dá»¯ liá»‡u chÆ°a Ä‘á»§ thay vÃ¬ bá»‹a thÃªm."
+        *,
+        active_query: str,
+        route_evidence: Any,
+        domain_context: dict[str, Any],
+        base_routed_context: str,
+        is_fast_track: bool,
+        agent_names: list[str],
+    ) -> tuple[dict[str, str], dict[str, list[str]], list[dict[str, Any]], dict[str, Any] | None, dict[str, Any] | None]:
+        """Build per-agent budgeted evidence contexts when RetrievalGateway runs RAG v2."""
+        scoped_contexts = {name: base_routed_context for name in agent_names}
+        scoped_citation_ids: dict[str, list[str]] = {name: [] for name in agent_names}
+
+        bundle = getattr(route_evidence, "retrieval_bundle", None)
+        if not isinstance(bundle, dict) or bundle.get("engine") != "rag_v2":
+            return scoped_contexts, scoped_citation_ids, [], None, None
+
+        dedup_citations: dict[str, dict[str, Any]] = {}
+        for c in bundle.get("citations") or []:
+            cid = str(c.get("citation_id") or "")
+            if cid:
+                dedup_citations[cid] = c
+
+        abstention = dict(bundle["abstention"]) if isinstance(bundle.get("abstention"), dict) else None
+        trace = dict(bundle["retrieval_trace"]) if isinstance(bundle.get("retrieval_trace"), dict) else None
+
+        # Honor Hybrid SQL/Metrics Preservation: never block valid SQL/Metrics on hybrid/sql routes
+        has_sql_data = route_evidence.route in {"sql", "hybrid"} and bool((route_evidence.sql_evidence or "").strip())
+        if abstention is not None and not abstention.get("can_answer", True) and has_sql_data:
+            abstention["hybrid_sql_preserved"] = True
+            abstention["scope"] = "rag_knowledge_only"
+            abstention["can_answer_quantitative"] = True
+
+        for name in agent_names:
+            agent_bundle = self.retrieval_gateway.retrieve_for_agent(
+                name,
+                active_query,
+                is_simple_lookup=is_fast_track,
+            )
+            cids = [str(c.get("citation_id") or "") for c in agent_bundle.citations if c.get("citation_id")]
+            scoped_citation_ids[name] = cids
+            for c in agent_bundle.citations:
+                cid = str(c.get("citation_id") or "")
+                if cid and cid not in dedup_citations:
+                    dedup_citations[cid] = c
+
+            if agent_bundle.formatted_context:
+                sql_block = f"Evidence tu SQL:\n{route_evidence.sql_evidence}\n\n" if route_evidence.sql_evidence else ""
+                scoped_contexts[name] = (
+                    f"Luong xu ly: {route_evidence.route}\n"
+                    f"Yeu cau nguoi dung: {route_evidence.user_query}\n\n"
+                    f"{sql_block}"
+                    f"Evidence tri thuc RAG v2 ({name}, ~{agent_bundle.estimated_tokens} tokens):\n"
+                    f"{agent_bundle.formatted_context}\n\n"
+                    f"Domain Intelligence Context:\n{domain_context['prompt_block']}"
+                )
+
+        sorted_citations = sorted(
+            dedup_citations.values(),
+            key=lambda c: (
+                0 if str(c.get("source_id") or "") != "knowledge_registry" else 1,
+                int(c.get("retrieval_rank") or 999),
+                str(c.get("citation_id") or ""),
             ),
-            user_prompt=prompt,
-            fallback_builder=lambda: self._build_document_fallback(user_query, route_trace, outputs),
-        )
-        self._set_agent_status(
-            "Artifact Composer Agent",
-            "completed",
-            summary="ÄÃ£ táº¡o tÃ i liá»‡u theo yÃªu cáº§u.",
-            provider=document_result.provider,
-            model=document_result.model,
-            latency_ms=document_result.latency_ms,
-            error=document_result.error,
-        )
-        self._log_agent(run_id, "Artifact Composer Agent", "completed", "On-demand document artifact generated.")
-        self._log_reasoning(run_id, "Artifact Composer Agent", document_result.reasoning_content)
-        return ArtifactPayload(
-            type="document",
-            title="TÃ i liá»‡u marketing theo yÃªu cáº§u",
-            markdown=document_result.content.strip(),
-            meta={"run_id": run_id, "source": "on-demand"},
-        )
+        )[:10]
 
-    def _log_reasoning(self, run_id: str, agent_name: str, reasoning_content: str | None) -> None:
-        if reasoning_content:
-            self._log_agent(run_id, agent_name, "reasoning", reasoning_content)
+        return scoped_contexts, scoped_citation_ids, sorted_citations, abstention, trace
 
-    async def _run_parallel_foundation_agents(
+    async def _run_parallel_strategy_agents(
         self,
         metrics: dict[str, Any],
         active_query: str,
         search_results: list[dict[str, Any]],
         routed_context: str,
-    ) -> tuple[Any, Any]:
-        task_sql_analysis = asyncio.to_thread(self.agents.run_data_analyst, metrics, routed_context)
-        task_market_research = asyncio.to_thread(self.agents.run_market_research, active_query, search_results, routed_context)
-        return await asyncio.gather(task_sql_analysis, task_market_research)
+        domain_context: dict[str, Any] | None = None,
+        scoped_contexts: dict[str, str] | None = None,
+        scoped_citation_ids: dict[str, list[str]] | None = None,
+        abstention_status: str | None = None,
+    ) -> tuple[Any, Any, Any, Any, Any]:
+        ctxs = scoped_contexts or {}
+        cits = scoped_citation_ids or {}
+        task_data = asyncio.to_thread(
+            self.agents.run_data_analyst,
+            metrics,
+            ctxs.get("Data Analyst Agent", routed_context),
+            domain_context,
+            cits.get("Data Analyst Agent"),
+            abstention_status,
+        )
+        task_market = asyncio.to_thread(
+            self.agents.run_market_research,
+            active_query,
+            search_results,
+            ctxs.get("Market Research Agent", routed_context),
+            cits.get("Market Research Agent"),
+            abstention_status,
+        )
+        task_campaign = asyncio.to_thread(
+            self.agents.run_campaign_performance,
+            metrics,
+            ctxs.get("Campaign Performance Agent", routed_context),
+            cits.get("Campaign Performance Agent"),
+            abstention_status,
+        )
+        task_product = asyncio.to_thread(
+            self.agents.run_product_strategy,
+            metrics,
+            ctxs.get("Product Strategy Agent", routed_context),
+            cits.get("Product Strategy Agent"),
+            abstention_status,
+        )
+        task_creative = asyncio.to_thread(
+            self.agents.run_creative_researcher,
+            active_query,
+            search_results,
+            ctxs.get("Creative Researcher Agent", routed_context),
+            domain_context,
+            cits.get("Creative Researcher Agent"),
+            abstention_status,
+        )
+        results = await asyncio.gather(
+            task_data, task_market, task_campaign, task_product, task_creative, return_exceptions=True
+        )
+        fallback_builders = [
+            lambda: get_data_analyst_fallback(metrics),
+            lambda: get_market_research_fallback(search_results),
+            lambda: get_campaign_performance_fallback(metrics),
+            lambda: get_product_strategy_fallback(metrics),
+            lambda: get_creative_researcher_fallback(search_results),
+        ]
+        safe_results: list[LLMResponse] = []
+        for idx, res in enumerate(results):
+            if isinstance(res, BaseException):
+                logger.warning("Parallel strategy agent #%d raised exception: %s", idx, res)
+                safe_results.append(
+                    LLMResponse(
+                        content=fallback_builders[idx](),
+                        provider="fallback",
+                        model="exception-fallback",
+                        latency_ms=0,
+                        used_mock=True,
+                        error=str(res),
+                    )
+                )
+            else:
+                safe_results.append(res)
+        return tuple(safe_results)  # type: ignore[return-value]
 
-    async def _run_parallel_strategy_agents(
+    def _init_run_state(self, run_id: str) -> None:
+        self.agent_logs = [entry for entry in self.agent_logs if entry.run_id != run_id]
+        self.state = PipelineState(
+            run_id=run_id,
+            status="RUNNING",
+            started_at=datetime.utcnow(),
+            agent_status=[AgentStatus(name=name, status="pending") for name in self.agents.AGENT_SEQUENCE],
+            route_trace={},
+            response_markdown=None,
+            artifact=None,
+        )
+        self.state_manager.save_state()
+
+    def run_pipeline_async(
         self,
-        metrics: dict[str, Any],
-        routed_context: str,
-    ) -> tuple[Any, Any]:
-        task_campaign = asyncio.to_thread(self.agents.run_campaign_performance, metrics, routed_context)
-        task_product = asyncio.to_thread(self.agents.run_product_strategy, metrics, routed_context)
-        return await asyncio.gather(task_campaign, task_product)
-
-    def run_pipeline_async(self, user_query: str | None = None) -> dict[str, str]:
+        user_query: str | None = None,
+        *,
+        analysis_mode: str = "auto",
+        data_source: str = "auto",
+        request_id: str | None = None,
+    ) -> dict[str, str]:
         with self.lock:
             if self.state.status == "RUNNING":
                 raise RuntimeError("Pipeline is already running.")
             run_id = uuid.uuid4().hex[:8]
-            thread = threading.Thread(target=self.run_pipeline_sync, args=(run_id, user_query), daemon=True)
+            self._init_run_state(run_id)
+            thread = threading.Thread(
+                target=self.run_pipeline_sync,
+                args=(run_id, user_query, True),
+                kwargs={
+                    "analysis_mode": analysis_mode,
+                    "data_source": data_source,
+                    "request_id": request_id,
+                },
+                daemon=True,
+            )
             thread.start()
             return {"run_id": run_id, "status": "queued"}
 
-    def run_pipeline_sync(self, run_id: str | None = None, user_query: str | None = None) -> dict[str, Any]:
+    def run_pipeline_sync(
+        self,
+        run_id: str | None = None,
+        user_query: str | None = None,
+        _state_initialized: bool = False,
+        *,
+        analysis_mode: str = "auto",
+        data_source: str = "auto",
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
         with self.lock:
             run_id = run_id or uuid.uuid4().hex[:8]
-            self.agent_logs = [entry for entry in self.agent_logs if entry.run_id != run_id]
-            self.state = PipelineState(
-                run_id=run_id,
-                status="RUNNING",
-                started_at=datetime.utcnow(),
-                agent_status=[AgentStatus(name=name, status="pending") for name in self.agents.AGENT_SEQUENCE],
-                route_trace={},
-                response_markdown=None,
-                artifact=None,
-            )
-            self._save_state()
+            if not _state_initialized:
+                if self.state.status == "RUNNING":
+                    raise RuntimeError("Pipeline is already running.")
+                self._init_run_state(run_id)
 
         started = time.perf_counter()
+        tool_log_start = len(self.tool_registry.execution_log)
         try:
             snapshot = self.repository.load_snapshot()
-            metrics = self.metrics_tool.compute(snapshot)
             market_topic = self.settings["pipeline"]["market_topic"]
-            active_query = user_query or market_topic
-            route_evidence = self.router_agent.gather_evidence(active_query)
-            routed_context = route_evidence.render_for_agents()
+            active_query = (user_query or "").strip() or market_topic
+            route_evidence = self._gather_evidence_with_retry(active_query, run_id)
+            if data_source in {"sql", "vector", "hybrid"} and route_evidence.route != data_source:
+                if data_source == "sql":
+                    sql_q = route_evidence.sql_query or self.router_agent.generate_sql_query(active_query)
+                    sql_q, sql_ev = self.router_agent._execute_sql_with_self_correction(active_query, sql_q)
+                    route_evidence.route = "sql"
+                    route_evidence.sql_query = sql_q
+                    route_evidence.sql_evidence = sql_ev
+                    route_evidence.vector_evidence = ""
+                elif data_source == "vector":
+                    vec_ev, vec_bundle = self.router_agent._search_vector_with_bundle(active_query)
+                    route_evidence.route = "vector"
+                    route_evidence.vector_evidence = vec_ev
+                    route_evidence.retrieval_bundle = vec_bundle
+                elif data_source == "hybrid":
+                    if not (route_evidence.sql_evidence or "").strip():
+                        sql_q = self.router_agent.generate_sql_query(active_query)
+                        sql_q, sql_ev = self.router_agent._execute_sql_with_self_correction(active_query, sql_q)
+                        route_evidence.sql_query = sql_q
+                        route_evidence.sql_evidence = sql_ev
+                    if not (route_evidence.vector_evidence or "").strip():
+                        vec_ev, vec_bundle = self.router_agent._search_vector_with_bundle(active_query)
+                        route_evidence.vector_evidence = vec_ev
+                        route_evidence.retrieval_bundle = vec_bundle
+                    route_evidence.route = "hybrid"
+            sales_scope = None
+            scope_rows: list[dict[str, Any]] = []
+            scoped_sql_params: tuple[str, ...] = ()
+            metrics_snapshot = snapshot
+            if route_evidence.route in {"sql", "hybrid"} and self._is_kpi_query(active_query):
+                sales_scope = resolve_sales_scope(active_query, snapshot.get("sales") or [])
+            if sales_scope is not None:
+                scoped_sql, scoped_sql_params = sales_scope.select()
+                scope_rows = self.repository.fetch_rows(scoped_sql, scoped_sql_params)
+                metrics_snapshot = scoped_sales_snapshot(scope_rows, snapshot.get("campaigns") or [])
+                route_evidence.sql_query = scoped_sql
+            metrics_res = self.tool_registry.execute("compute_metrics", {"snapshot": metrics_snapshot})
+            metrics = metrics_res.data if metrics_res.ok and isinstance(metrics_res.data, dict) else self.metrics_tool.compute(metrics_snapshot)
+            self.tool_registry.execute(
+                "evaluate_formula",
+                {
+                    "formula_id": "formula.asp",
+                    "variables": {"revenue": metrics.get("revenue"), "units_sold": metrics.get("units_sold")},
+                },
+            )
+            if sales_scope is not None:
+                metrics["profit"] = metrics["revenue_minus_budget_proxy"] = None
+                asp_display = f"{metrics['ASP']:,.0f} VND" if metrics["ASP"] is not None else "N/A"
+                route_evidence.sql_evidence = (
+                    f"### Kết quả SQLite theo phạm vi {sales_scope.describe()}\n"
+                    f"- Số dòng bán hàng: {len(scope_rows):,}.\n"
+                    f"- Doanh thu: {metrics['revenue']:,.0f} VND.\n"
+                    f"- Số máy bán: {metrics['units_sold']:,}.\n"
+                    f"- ASP: {asp_display}.\n"
+                    "- AOV không khả dụng do thiếu order_id. Ngân sách, ROAS, ROI và lợi nhuận "
+                    "cần dữ liệu chi phí hoặc phân bổ tương ứng với phạm vi."
+                )
             artifact_type = self._detect_artifact_request(active_query)
+
+            search_results: list[dict[str, Any]] = []
+            if self._needs_web_search(active_query, route_evidence.route):
+                search_res = self.tool_registry.execute("web_search", {"query": active_query, "max_results": 5})
+                search_results = search_res.data if search_res.ok and isinstance(search_res.data, list) else self.search_tool.search(active_query)
+
+            if analysis_mode == "fast":
+                is_fast_track = True
+            elif analysis_mode == "full":
+                is_fast_track = False
+            else:
+                is_fast_track = self._is_simple_lookup(active_query)
+            domain_context = self.knowledge_layer.build_runtime_domain_context(
+                active_query,
+                metrics,
+                is_simple_lookup=is_fast_track,
+                has_external_evidence=bool(search_results),
+            )
+            routed_context = f"{route_evidence.render_for_agents()}\n\nDomain Intelligence Context:\n{domain_context['prompt_block']}"
+            scoped_contexts, scoped_citation_ids, run_citations, run_abstention, run_retrieval_trace = (
+                self._build_agent_scoped_inputs(
+                    active_query=active_query,
+                    route_evidence=route_evidence,
+                    domain_context=domain_context,
+                    base_routed_context=routed_context,
+                    is_fast_track=is_fast_track,
+                    agent_names=self.agents.AGENT_SEQUENCE,
+                )
+            )
+            abstention_status_str = run_abstention.get("status") if isinstance(run_abstention, dict) else None
+            domain_trace_summary = {
+                "primary_domain": domain_context["primary_domain"],
+                "unsupported_requested_metrics": [m["knowledge_id"] for m in domain_context["unsupported_requested_metrics"]],
+                "applicable_decision_rules": [r["knowledge_id"] for r in domain_context["applicable_decision_rules"]],
+                "applicable_frameworks": [fw["knowledge_id"] for fw in domain_context["applicable_frameworks"]],
+                "omitted_frameworks": domain_context["omitted_frameworks"],
+                "benchmark_guardrail": domain_context["benchmark_guardrail"],
+            }
             self.state.route_trace = {
                 "route": route_evidence.route,
                 "user_query": route_evidence.user_query,
                 "sql_query": route_evidence.sql_query,
                 "sql_evidence": route_evidence.sql_evidence,
                 "vector_evidence": route_evidence.vector_evidence,
+                "domain_context": domain_trace_summary,
+                "tool_executions": self.tool_registry.execution_log[tool_log_start:],
+                "retrieval_engine": "rag_v2" if run_retrieval_trace is not None else "rag_v1",
             }
-            self._save_state()
-
-            search_results: list[dict[str, Any]] = []
-            if self._needs_web_search(active_query, route_evidence.route):
-                search_results = self.search_tool.search(f"{active_query} technology trends and smartphone market")
+            if sales_scope is not None:
+                self.state.route_trace["sql_scope"] = {
+                    "description": sales_scope.describe(),
+                    "parameters": list(scoped_sql_params),
+                    "sales_rows": len(scope_rows),
+                }
+            self.state.citations = run_citations
+            self.state.abstention = run_abstention
+            self.state.retrieval_trace = run_retrieval_trace
+            self.state_manager.save_state()
 
             outputs: dict[str, str] = {}
+            structured_outputs: dict[str, dict[str, Any]] = {}
             outputs["Router Agent"] = routed_context
             self._log_agent(run_id, "Router Agent", "completed", routed_context)
 
-            self._set_agent_status("Data Analyst Agent", "running")
-            self._set_agent_status("Market Research Agent", "running")
-            data_result, research_result = asyncio.run(
-                self._run_parallel_foundation_agents(
-                    metrics=metrics,
-                    active_query=active_query,
-                    search_results=search_results,
-                    routed_context=routed_context,
+            if is_fast_track:
+                logger.info("Fast-track mode: routing '%s' to Data Analyst Agent only.", active_query[:80])
+                self._log_agent(run_id, "Pipeline", "reasoning", "Query classified as simple lookup — fast-track via Data Analyst Agent only.")
+                self._set_agent_status("Data Analyst Agent", "running")
+                try:
+                    data_result = self.agents.run_data_analyst(
+                        metrics,
+                        scoped_contexts.get("Data Analyst Agent", routed_context),
+                        domain_context=domain_context,
+                        agent_citations=scoped_citation_ids.get("Data Analyst Agent"),
+                        abstention_status=abstention_status_str,
+                    )
+                except Exception as exc:
+                    logger.warning("Fast-track Data Analyst Agent failed: %s", exc)
+                    data_result = LLMResponse(
+                        content=get_data_analyst_fallback(metrics),
+                        provider="fallback",
+                        model="exception-fallback",
+                        latency_ms=0,
+                        used_mock=True,
+                        error=str(exc),
+                    )
+                outputs["Data Analyst Agent"] = data_result.content
+                if isinstance(data_result.structured_data, dict):
+                    structured_outputs["Data Analyst Agent"] = data_result.structured_data
+                agent_state = "failed" if data_result.error and data_result.model == "exception-fallback" else "completed"
+                self._set_agent_status(
+                    "Data Analyst Agent",
+                    agent_state,
+                    summary=data_result.content[:180],
+                    provider=data_result.provider,
+                    model=data_result.model,
+                    latency_ms=data_result.latency_ms,
+                    error=data_result.error,
+                    structured_data=data_result.structured_data,
+                    prompt_version=data_result.prompt_version,
+                    attempts=data_result.attempts,
+                    error_type=data_result.error_type,
                 )
-            )
-            outputs["Data Analyst Agent"] = data_result.content
-            self._set_agent_status("Data Analyst Agent", "completed", summary=data_result.content[:180], provider=data_result.provider, model=data_result.model, latency_ms=data_result.latency_ms, error=data_result.error)
-            self._log_agent(run_id, "Data Analyst Agent", "completed", outputs["Data Analyst Agent"])
-            self._log_reasoning(run_id, "Data Analyst Agent", data_result.reasoning_content)
-            outputs["Market Research Agent"] = research_result.content
-            self._set_agent_status("Market Research Agent", "completed", summary=research_result.content[:180], provider=research_result.provider, model=research_result.model, latency_ms=research_result.latency_ms, error=research_result.error)
-            self._log_agent(run_id, "Market Research Agent", "completed", outputs["Market Research Agent"])
-            self._log_reasoning(run_id, "Market Research Agent", research_result.reasoning_content)
+                self._log_agent(run_id, "Data Analyst Agent", agent_state, outputs["Data Analyst Agent"])
+                self._log_reasoning(run_id, "Data Analyst Agent", data_result.reasoning_content)
+                for skipped_name in ["Market Research Agent", "Campaign Performance Agent", "Product Strategy Agent", "Creative Researcher Agent", "Insight Synthesizer Agent"]:
+                    outputs[skipped_name] = ""
+                    self._set_agent_status(skipped_name, "skipped")
+            elif route_evidence.route == "vector" and not self._is_kpi_query(active_query):
+                for skipped_name in ["Data Analyst Agent", "Market Research Agent", "Campaign Performance Agent", "Product Strategy Agent"]:
+                    outputs[skipped_name] = ""
+                    self._set_agent_status(skipped_name, "skipped")
 
-            self._set_agent_status("Campaign Performance Agent", "running")
-            self._set_agent_status("Product Strategy Agent", "running")
-            campaign_result, product_result = asyncio.run(
-                self._run_parallel_strategy_agents(
-                    metrics=metrics,
-                    routed_context=routed_context,
+                self._set_agent_status("Creative Researcher Agent", "running")
+                try:
+                    creative_result = self.agents.run_creative_researcher(
+                        active_query,
+                        search_results,
+                        scoped_contexts.get("Creative Researcher Agent", routed_context),
+                        domain_context=domain_context,
+                        agent_citations=scoped_citation_ids.get("Creative Researcher Agent"),
+                        abstention_status=abstention_status_str,
+                        route="vector",
+                        is_kpi_query=False,
+                    )
+                except Exception as exc:
+                    logger.warning("Vector Creative Researcher Agent failed: %s", exc)
+                    creative_result = LLMResponse(
+                        content=get_creative_researcher_fallback(search_results),
+                        provider="fallback",
+                        model="exception-fallback",
+                        latency_ms=0,
+                        used_mock=True,
+                        error=str(exc),
+                    )
+                outputs["Creative Researcher Agent"] = creative_result.content
+                if isinstance(creative_result.structured_data, dict):
+                    structured_outputs["Creative Researcher Agent"] = creative_result.structured_data
+                c_status = "failed" if creative_result.error and creative_result.model == "exception-fallback" else "completed"
+                self._set_agent_status(
+                    "Creative Researcher Agent",
+                    c_status,
+                    summary=creative_result.content[:180],
+                    provider=creative_result.provider,
+                    model=creative_result.model,
+                    latency_ms=creative_result.latency_ms,
+                    error=creative_result.error,
+                    structured_data=creative_result.structured_data,
+                    prompt_version=creative_result.prompt_version,
+                    attempts=creative_result.attempts,
+                    error_type=creative_result.error_type,
                 )
-            )
-            outputs["Campaign Performance Agent"] = campaign_result.content
-            self._set_agent_status("Campaign Performance Agent", "completed", summary=campaign_result.content[:180], provider=campaign_result.provider, model=campaign_result.model, latency_ms=campaign_result.latency_ms, error=campaign_result.error)
-            self._log_agent(run_id, "Campaign Performance Agent", "completed", outputs["Campaign Performance Agent"])
-            self._log_reasoning(run_id, "Campaign Performance Agent", campaign_result.reasoning_content)
-            outputs["Product Strategy Agent"] = product_result.content
-            self._set_agent_status("Product Strategy Agent", "completed", summary=product_result.content[:180], provider=product_result.provider, model=product_result.model, latency_ms=product_result.latency_ms, error=product_result.error)
-            self._log_agent(run_id, "Product Strategy Agent", "completed", outputs["Product Strategy Agent"])
-            self._log_reasoning(run_id, "Product Strategy Agent", product_result.reasoning_content)
+                self._log_agent(run_id, "Creative Researcher Agent", c_status, outputs["Creative Researcher Agent"])
+                self._log_reasoning(run_id, "Creative Researcher Agent", creative_result.reasoning_content)
 
-            self._set_agent_status("Insight Synthesizer Agent", "running")
-            insight_result = self.agents.run_insight_synthesizer(
-                metrics,
-                outputs["Data Analyst Agent"],
-                outputs["Market Research Agent"],
-                outputs["Campaign Performance Agent"],
-                outputs["Product Strategy Agent"],
-                routed_context=routed_context,
-            )
-            outputs["Insight Synthesizer Agent"] = insight_result.content
-            self._set_agent_status("Insight Synthesizer Agent", "completed", summary=insight_result.content[:180], provider=insight_result.provider, model=insight_result.model, latency_ms=insight_result.latency_ms, error=insight_result.error)
-            self._log_agent(run_id, "Insight Synthesizer Agent", "completed", outputs["Insight Synthesizer Agent"])
-            self._log_reasoning(run_id, "Insight Synthesizer Agent", insight_result.reasoning_content)
+                self._set_agent_status("Insight Synthesizer Agent", "running")
+                try:
+                    insight_result = self.agents.run_insight_synthesizer(
+                        metrics,
+                        "",
+                        "",
+                        "",
+                        "",
+                        outputs["Creative Researcher Agent"],
+                        routed_context=scoped_contexts.get("Insight Synthesizer Agent", routed_context),
+                        domain_context=domain_context,
+                        agent_citations=scoped_citation_ids.get("Insight Synthesizer Agent"),
+                        abstention_status=abstention_status_str,
+                        route="vector",
+                        is_kpi_query=False,
+                        user_query=active_query,
+                    )
+                except Exception as exc:
+                    logger.warning("Vector Insight Synthesizer Agent failed: %s", exc)
+                    insight_result = LLMResponse(
+                        content=outputs["Creative Researcher Agent"] or get_insight_synthesizer_fallback(metrics),
+                        provider="fallback",
+                        model="exception-fallback",
+                        latency_ms=0,
+                        used_mock=True,
+                        error=str(exc),
+                    )
+                outputs["Insight Synthesizer Agent"] = insight_result.content
+                if isinstance(insight_result.structured_data, dict):
+                    structured_outputs["Insight Synthesizer Agent"] = insight_result.structured_data
+                i_status = "failed" if insight_result.error and insight_result.model == "exception-fallback" else "completed"
+                self._set_agent_status(
+                    "Insight Synthesizer Agent",
+                    i_status,
+                    summary=insight_result.content[:180],
+                    provider=insight_result.provider,
+                    model=insight_result.model,
+                    latency_ms=insight_result.latency_ms,
+                    error=insight_result.error,
+                    structured_data=insight_result.structured_data,
+                    prompt_version=insight_result.prompt_version,
+                    attempts=insight_result.attempts,
+                    error_type=insight_result.error_type,
+                )
+                self._log_agent(run_id, "Insight Synthesizer Agent", i_status, outputs["Insight Synthesizer Agent"])
+                self._log_reasoning(run_id, "Insight Synthesizer Agent", insight_result.reasoning_content)
+            else:
+                self._set_agent_status("Data Analyst Agent", "running")
+                self._set_agent_status("Market Research Agent", "running")
+                self._set_agent_status("Campaign Performance Agent", "running")
+                self._set_agent_status("Product Strategy Agent", "running")
+                self._set_agent_status("Creative Researcher Agent", "running")
+                data_result, research_result, campaign_result, product_result, creative_result = asyncio.run(
+                    self._run_parallel_strategy_agents(
+                        metrics=metrics,
+                        active_query=active_query,
+                        search_results=search_results,
+                        routed_context=routed_context,
+                        domain_context=domain_context,
+                        scoped_contexts=scoped_contexts,
+                        scoped_citation_ids=scoped_citation_ids,
+                        abstention_status=abstention_status_str,
+                    )
+                )
+                for agent_label, res_obj in [
+                    ("Data Analyst Agent", data_result),
+                    ("Market Research Agent", research_result),
+                    ("Campaign Performance Agent", campaign_result),
+                    ("Product Strategy Agent", product_result),
+                    ("Creative Researcher Agent", creative_result),
+                ]:
+                    outputs[agent_label] = res_obj.content
+                    if isinstance(res_obj.structured_data, dict):
+                        structured_outputs[agent_label] = res_obj.structured_data
+                    a_status = "failed" if res_obj.error and res_obj.model == "exception-fallback" else "completed"
+                    self._set_agent_status(
+                        agent_label,
+                        a_status,
+                        summary=res_obj.content[:180],
+                        provider=res_obj.provider,
+                        model=res_obj.model,
+                        latency_ms=res_obj.latency_ms,
+                        error=res_obj.error,
+                        structured_data=res_obj.structured_data,
+                        prompt_version=res_obj.prompt_version,
+                        attempts=res_obj.attempts,
+                        error_type=res_obj.error_type,
+                    )
+                    self._log_agent(run_id, agent_label, a_status, outputs[agent_label])
+                    self._log_reasoning(run_id, agent_label, res_obj.reasoning_content)
 
-            recommendations = self.agents.build_recommendations(metrics)
-            insights = [
-                outputs["Data Analyst Agent"],
-                outputs["Market Research Agent"],
-                outputs["Campaign Performance Agent"],
-                outputs["Product Strategy Agent"],
-                outputs["Insight Synthesizer Agent"],
-            ]
+                self._set_agent_status("Insight Synthesizer Agent", "running")
+                try:
+                    insight_result = self.agents.run_insight_synthesizer(
+                        metrics,
+                        outputs["Data Analyst Agent"],
+                        outputs["Market Research Agent"],
+                        outputs["Campaign Performance Agent"],
+                        outputs["Product Strategy Agent"],
+                        outputs["Creative Researcher Agent"],
+                        routed_context=scoped_contexts.get("Insight Synthesizer Agent", routed_context),
+                        domain_context=domain_context,
+                        agent_citations=scoped_citation_ids.get("Insight Synthesizer Agent"),
+                        abstention_status=abstention_status_str,
+                    )
+                except Exception as exc:
+                    logger.warning("Insight Synthesizer Agent failed: %s", exc)
+                    insight_result = LLMResponse(
+                        content=get_insight_synthesizer_fallback(metrics),
+                        provider="fallback",
+                        model="exception-fallback",
+                        latency_ms=0,
+                        used_mock=True,
+                        error=str(exc),
+                    )
+                outputs["Insight Synthesizer Agent"] = insight_result.content
+                if isinstance(insight_result.structured_data, dict):
+                    structured_outputs["Insight Synthesizer Agent"] = insight_result.structured_data
+                i_status = "failed" if insight_result.error and insight_result.model == "exception-fallback" else "completed"
+                self._set_agent_status(
+                    "Insight Synthesizer Agent",
+                    i_status,
+                    summary=insight_result.content[:180],
+                    provider=insight_result.provider,
+                    model=insight_result.model,
+                    latency_ms=insight_result.latency_ms,
+                    error=insight_result.error,
+                    structured_data=insight_result.structured_data,
+                    prompt_version=insight_result.prompt_version,
+                    attempts=insight_result.attempts,
+                    error_type=insight_result.error_type,
+                )
+                self._log_agent(run_id, "Insight Synthesizer Agent", i_status, outputs["Insight Synthesizer Agent"])
+                self._log_reasoning(run_id, "Insight Synthesizer Agent", insight_result.reasoning_content)
+
+            # Post-Generation Structured Claim Verification (when RAG v2 is active)
+            if self.retrieval_gateway.is_rag_v2_enabled():
+                primary_structured = (
+                    structured_outputs.get("Insight Synthesizer Agent")
+                    or structured_outputs.get("Data Analyst Agent")
+                    or {}
+                )
+                post_claims = list(
+                    primary_structured.get("strategic_conclusions")
+                    or primary_structured.get("verified_observations")
+                    or []
+                )
+                if post_claims and (route_evidence.route == "vector" or run_citations):
+                    claim_bundle = self.retrieval_gateway.verify_agent_claims(active_query, post_claims[:6])
+                    self.state.route_trace["claim_verification"] = {
+                        "claims_checked": len(post_claims[:6]),
+                        "verified_citations": len(claim_bundle.citations),
+                        "abstention_status": (claim_bundle.abstention or {}).get("status"),
+                    }
+
+            outputs = {name: clean_display_text(content) for name, content in outputs.items()}
+            recommendations = [] if sales_scope is not None else self.agents.build_recommendations(metrics)
+            insights = [v for v in [outputs.get("Data Analyst Agent", ""), outputs.get("Market Research Agent", ""), outputs.get("Campaign Performance Agent", ""), outputs.get("Product Strategy Agent", ""), outputs.get("Creative Researcher Agent", ""), outputs.get("Insight Synthesizer Agent", "")] if v]
 
             artifact_payload: ArtifactPayload | None = None
             if artifact_type == "chart":
-                artifact_payload = self._build_chart_artifact(
-                    run_id=run_id,
-                    metrics=metrics,
-                    recommendations=recommendations,
-                    insights=insights,
+                artifact_payload = build_chart_artifact(
+                    run_id=run_id, metrics=metrics, recommendations=recommendations, insights=insights,
+                    agent_status=self.state.agent_status, pipeline_status=self.state.status, started_at=self.state.started_at,
+                    completed_at=self.state.completed_at, report_path=self.state.report_path, route_trace=self.state.route_trace
                 )
                 self._log_agent(run_id, "Artifact Composer Agent", "completed", "On-demand chart artifact generated.")
             elif artifact_type == "document":
                 self._set_agent_status("Artifact Composer Agent", "running")
-                artifact_payload = self._build_document_artifact(
-                    run_id=run_id,
-                    user_query=active_query,
-                    route_trace=self.state.route_trace,
-                    outputs=outputs,
+                artifact_payload = build_document_artifact(
+                    run_id=run_id, user_query=active_query, route_trace=self.state.route_trace, outputs=outputs,
+                    model_router=self.router, set_agent_status_fn=self._set_agent_status, log_agent_fn=self._log_agent,
+                    log_reasoning_fn=self._log_reasoning, prompt_registry=self.prompt_registry,
+                    language_instruction=self.agents.output_language_instruction(),
                 )
 
-            response_markdown = self._build_chat_response(
-                route_trace=self.state.route_trace,
-                outputs=outputs,
-                artifact_type=artifact_type,
+            temporal_abstention = (
+                self._detect_out_of_range_temporal_query(active_query, snapshot)
+                if route_evidence.route in {"sql", "hybrid"}
+                else None
             )
+            if temporal_abstention is not None:
+                run_abstention = temporal_abstention
+                abstention_status_str = temporal_abstention["status"]
+            elif sales_scope is not None and not scope_rows:
+                run_abstention = {
+                    "status": "INSUFFICIENT_EVIDENCE",
+                    "can_answer": False,
+                    "reason_codes": ["SQL_SCOPE_NO_ROWS"],
+                    "missing_information": [f"Không có dòng bán hàng trong phạm vi {sales_scope.describe()}."],
+                }
 
+            pure_vector_abstained = (
+                route_evidence.route == "vector"
+                and isinstance(run_abstention, dict)
+                and run_abstention.get("can_answer") is False
+            )
+            if temporal_abstention is not None:
+                reason_txt = "; ".join(temporal_abstention.get("missing_information") or [])
+                next_act = temporal_abstention.get("recommended_next_action") or ""
+                response_markdown = (
+                    f"## Không đủ dữ liệu thời gian ({temporal_abstention['status']})\n\n"
+                    f"- {reason_txt}\n"
+                    f"- Khuyến nghị: {next_act}"
+                )
+            elif sales_scope is not None:
+                response_markdown = (
+                    route_evidence.sql_evidence
+                    if scope_rows else f"Không có dữ liệu bán hàng trong phạm vi **{sales_scope.describe()}**."
+                )
+            elif pure_vector_abstained:
+                reason_txt = "; ".join(run_abstention.get("missing_information") or []) or str(
+                    run_abstention.get("recommended_next_action") or "Insufficient verified evidence."
+                )
+                response_markdown = (
+                    f"## Abstention ({run_abstention.get('status', 'INSUFFICIENT_EVIDENCE')})\n\n"
+                    f"- Không đủ bằng chứng tri thức đã xác thực để trả lời truy vấn này.\n"
+                    f"- Chi tiết: {reason_txt}"
+                )
+            else:
+                response_markdown = format_chat_response(
+                    route_trace=self.state.route_trace, outputs=outputs, artifact_type=artifact_type,
+                    language=self.settings["pipeline"].get("default_language"),
+                )
+                q_lower = active_query.lower()
+                if ("asp" in q_lower or "aov" in q_lower) and (
+                    "order_id" not in response_markdown.lower() or "unsupported" not in response_markdown.lower()
+                ):
+                    asp_val = metrics.get("ASP")
+                    asp_fmt = f"{asp_val:,.0f} VND" if isinstance(asp_val, (int, float)) else "N/A"
+                    metric_block = (
+                        "\n\n### Kết quả chỉ số xác thực (SQLite)\n"
+                        f"- **ASP (Giá bán trung bình - SUPPORTED):** `{asp_fmt}` (`revenue / units_sold`).\n"
+                        "- **AOV (Giá trị đơn hàng trung bình - UNSUPPORTED):** **Không khả dụng (`N/A`)** vì bảng `sales` hiện thiếu cột `order_id` (mỗi dòng là lô bán nhiều đơn vị)."
+                    )
+                    response_markdown = f"{response_markdown}{metric_block}"
             signals_written = self._ensure_signal_updates(response_markdown, run_id)
             duration_seconds = time.perf_counter() - started
             completed_at = datetime.utcnow()
-            report_markdown = self.report_exporter.sanitize_report_markdown(
-                self.report_exporter.build_report(
-                    run_id=run_id,
-                    metrics=metrics,
-                    agent_outputs=outputs,
-                    search_results=search_results,
-                    recommendations=recommendations,
-                )
+            report_res = self.tool_registry.execute(
+                "export_report",
+                {
+                    "run_id": run_id,
+                    "metrics": metrics,
+                    "agent_outputs": outputs,
+                    "search_results": search_results,
+                    "recommendations": recommendations,
+                    "structured_outputs": structured_outputs,
+                    "citations": run_citations,
+                    "abstention": run_abstention,
+                },
             )
-            agent_logs_payload = [
-                entry.model_dump(mode="json")
-                for entry in self.agent_logs
-                if entry.run_id == run_id
-            ]
+            if report_res.ok and isinstance(report_res.data, str):
+                report_markdown = report_res.data
+            else:
+                report_markdown = self.report_exporter.sanitize_report_markdown(
+                    self.report_exporter.build_report(
+                        run_id=run_id,
+                        metrics=metrics,
+                        agent_outputs=outputs,
+                        search_results=search_results,
+                        recommendations=recommendations,
+                        structured_outputs=structured_outputs,
+                        citations=run_citations,
+                        abstention=run_abstention,
+                    )
+                )
+            agent_logs_payload = [entry.model_dump(mode="json") for entry in self.agent_logs if entry.run_id == run_id]
+            self.state.route_trace["tool_executions"] = self.tool_registry.execution_log[tool_log_start:]
+            self.state.abstention = run_abstention
 
-            self.state.status = "COMPLETED"
-            self.state.completed_at = completed_at
-            self.state.error = None
-            self.state.response_markdown = response_markdown
-            self.state.artifact = artifact_payload
-            dashboard_payload = self._build_dashboard(
-                run_id=run_id,
-                metrics=metrics,
-                agent_status=self.state.agent_status,
-                insights=insights,
-                recommendations=recommendations,
+            dashboard_payload = build_dashboard(
+                run_id=run_id, metrics=metrics, agent_status=self.state.agent_status, insights=insights,
+                recommendations=recommendations, pipeline_status="COMPLETED", started_at=self.state.started_at,
+                completed_at=completed_at, report_path=self.state.report_path, route_trace=self.state.route_trace,
+                citations=run_citations, abstention=run_abstention, retrieval_trace=run_retrieval_trace,
             )
             saved_paths = self.repository.save_run_artifacts(
-                run_id=run_id,
-                dashboard_data=dashboard_payload.model_dump(mode="json"),
-                report_markdown=report_markdown,
-                agent_logs=agent_logs_payload,
-                response_markdown=response_markdown,
-                artifact_payload=artifact_payload.model_dump(mode="json") if artifact_payload else None,
+                run_id=run_id, dashboard_data=dashboard_payload.model_dump(mode="json"), report_markdown=report_markdown,
+                agent_logs=agent_logs_payload, response_markdown=response_markdown,
+                artifact_payload=artifact_payload.model_dump(mode="json") if artifact_payload else None
             )
-            self.state.report_path = saved_paths["report_path"]
-            self.state.dashboard_path = saved_paths["dashboard_path"]
-            self._save_state()
-
             log_run(
-                run_id=run_id,
-                market_topic=market_topic,
-                report_filename=Path(saved_paths["report_path"]).name,
-                report_length=len(report_markdown),
-                qa_passed=True,
-                signals_written=signals_written,
-                duration_seconds=duration_seconds,
+                run_id=run_id, market_topic=market_topic, report_filename=Path(saved_paths["report_path"]).name,
+                report_length=len(report_markdown), qa_passed=True, signals_written=signals_written, duration_seconds=duration_seconds,
+                user_query=active_query,
+                db_path=self.memory_db_path,
             )
+            try:
+                knowledge_ids = list(
+                    dict.fromkeys(
+                        str(c.get("source_id") or c.get("citation_id") or "")
+                        for c in (run_citations or [])
+                        if c.get("source_id") or c.get("citation_id")
+                    )
+                )
+                est_tokens = estimate_tokens(active_query) + estimate_tokens(response_markdown or "") + estimate_tokens(report_markdown or "")
+                self.trace_logger.emit(
+                    PipelineTraceRecord(
+                        request_id=request_id,
+                        run_id=run_id,
+                        status="COMPLETED",
+                        user_query=active_query,
+                        route=(self.state.route_trace or {}).get("route"),
+                        analysis_mode=analysis_mode,
+                        data_source=data_source,
+                        agent_execution_trace=[
+                            {
+                                "name": a.name,
+                                "status": a.status,
+                                "latency_ms": a.latency_ms,
+                                "provider": a.provider,
+                                "model": a.model,
+                                "error_type": a.error_type,
+                            }
+                            for a in self.state.agent_status
+                        ],
+                        tool_execution_trace=list((self.state.route_trace or {}).get("tool_executions") or []),
+                        retrieval_trace=run_retrieval_trace,
+                        knowledge_ids_used=knowledge_ids,
+                        latency_ms=int(round(duration_seconds * 1000)),
+                        usage_metrics={"estimated_total": est_tokens},
+                        cost_estimate_usd=0.0,
+                    )
+                )
+            except Exception as trace_exc:
+                logger.warning("Failed to emit JSONL trace for run %s: %s", run_id, trace_exc)
+
+            with self.lock:
+                self.state.completed_at = completed_at
+                self.state.error = None
+                self.state.response_markdown = response_markdown
+                self.state.artifact = artifact_payload
+                self.state.report_path = saved_paths["report_path"]
+                self.state.dashboard_path = saved_paths["dashboard_path"]
+                self.state.status = "COMPLETED"
+                self.state_manager.save_state()
 
             return {
                 "run_id": run_id,
@@ -762,81 +1095,26 @@ class CorePipelineService:
                 if agent.status == "running":
                     agent.status = "failed"
                     agent.error = str(exc)
-            self._save_state()
+            self.state_manager.save_state()
             self._log_agent(self.state.run_id or run_id or "unknown", "Pipeline", "failed", str(exc))
             log_run(
-                run_id=self.state.run_id or run_id or "unknown",
-                market_topic=self.settings["pipeline"]["market_topic"],
-                error_message=str(exc),
-                duration_seconds=time.perf_counter() - started,
+                run_id=self.state.run_id or run_id or "unknown", market_topic=self.settings["pipeline"]["market_topic"],
+                error_message=str(exc), duration_seconds=time.perf_counter() - started,
+                db_path=self.memory_db_path,
             )
+            try:
+                self.trace_logger.emit(
+                    PipelineTraceRecord(
+                        request_id=request_id,
+                        run_id=self.state.run_id or run_id or "unknown",
+                        status="FAILED",
+                        user_query=user_query or "",
+                        analysis_mode=analysis_mode,
+                        data_source=data_source,
+                        error_classification=type(exc).__name__,
+                        latency_ms=int(round((time.perf_counter() - started) * 1000)),
+                    )
+                )
+            except Exception:
+                pass
             raise
-
-    def get_dashboard_data(self, run_id: str | None = None) -> dict[str, Any]:
-        self._ensure_persisted_state()
-        target_run = run_id
-        if not target_run:
-            if self.state.status == "COMPLETED" and self.state.run_id:
-                target_run = self.state.run_id
-            else:
-                latest = self._latest_persisted_run()
-                target_run = latest["run_id"] if latest else self.state.run_id
-        if not target_run:
-            return DashboardData(
-                kpi_cards=[],
-                charts={},
-                agent_status=[],
-                insights=[],
-                recommendations=[],
-                last_run={},
-                route_trace={},
-            ).model_dump(mode="json")
-
-        dashboard_payload = self._load_dashboard_payload(target_run)
-        if dashboard_payload:
-            return dashboard_payload
-
-        if self.state.run_id == target_run and self.state.artifact and self.state.artifact.type == "chart":
-            return DashboardData(
-                kpi_cards=self.state.artifact.kpi_cards,
-                charts=self.state.artifact.charts,
-                agent_status=self.state.agent_status,
-                insights=[self.state.response_markdown] if self.state.response_markdown else [],
-                recommendations=[],
-                last_run={
-                    "run_id": target_run,
-                    "status": self.state.status,
-                    "started_at": self.state.started_at.isoformat() if self.state.started_at else None,
-                    "completed_at": self.state.completed_at.isoformat() if self.state.completed_at else None,
-                    "report_path": None,
-                },
-                route_trace=self.state.route_trace,
-            ).model_dump(mode="json")
-
-        return DashboardData(
-            kpi_cards=[],
-            charts={},
-            agent_status=self.state.agent_status,
-            insights=[self.state.response_markdown] if self.state.response_markdown else [],
-            recommendations=[],
-            last_run={"run_id": target_run, "status": self.state.status},
-            route_trace=self.state.route_trace,
-        ).model_dump(mode="json")
-
-    def get_run_history(self, limit: int = 20) -> list[dict[str, Any]]:
-        runs = self.repository.list_runs(limit=limit)
-        current_run = None
-        if self.state.run_id and self.state.status in {"COMPLETED", "FAILED"}:
-            current_run = {
-                "run_id": self.state.run_id,
-                "status": self.state.status,
-                "started_at": self.state.started_at.isoformat() if self.state.started_at else None,
-                "completed_at": self.state.completed_at.isoformat() if self.state.completed_at else None,
-                "report_path": self.state.report_path,
-                "dashboard_path": self.state.dashboard_path,
-                "report_exists": bool(self.state.report_path and Path(self.state.report_path).exists()),
-            }
-        if current_run and not any(item["run_id"] == current_run["run_id"] for item in runs):
-            runs.insert(0, current_run)
-        return runs[:limit]
-

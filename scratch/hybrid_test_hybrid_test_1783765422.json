@@ -1,0 +1,144 @@
+{
+  "query": "Hãy phân tích hiệu suất các chiến dịch TikTok trong 2 năm qua, đối chiếu với brand guideline xem nội dung video đã chuẩn chưa và đề xuất hành động cụ thể.",
+  "run_id": "hybrid_test_1783765422",
+  "timestamp": "2026-07-11T17:24:16.498675",
+  "total_latency_seconds": 34.086514949798584,
+  "route_trace": {
+    "route": "hybrid",
+    "sql_query": "SELECT\n  mc.id,\n  mc.campaign_name,\n  mc.start_date,\n  mc.end_date,\n  mc.budget,\n  mc.reach,\n  mc.conversions,\n  mc.roi,\n  mc.status,\n  COALESCE(SUM(s.units_sold),0) AS total_units_sold,\n  COALESCE(SUM(s.unit_price * s.units_sold),0) AS total_revenue,\n  COALESCE(SUM(ss.total_mentions),0) AS total_mentions,\n  COALESCE(SUM(ss.positive_score),0) AS total_positive_score,\n  COALESCE(SUM(ss.negative_score),0) AS total_negative_score\nFROM marketing_campaigns mc\nLEFT JOIN sales s ON s.campaign_id = mc.id\nLEFT JOIN social_sentiment ss ON ss.trending_platform = 'TikTok' AND ss.keyword = mc.campaign_name\nWHERE mc.channel = 'TikTok'\n  AND mc.end_date >= date('now', '-2 years')\nGROUP BY mc.id, mc.campaign_name, mc.start_date, mc.end_date, mc.budget, mc.reach, mc.conversions, mc.roi, mc.status\nORDER BY mc.end_date DESC\nLIMIT 10;",
+    "sql_evidence": "|   id | campaign_name             | start_date   | end_date   |      budget |     reach |   conversions |    roi | status    |   total_units_sold |   total_revenue |   total_mentions |   total_positive_score |   total_negative_score |\n|-----:|:--------------------------|:-------------|:-----------|------------:|----------:|--------------:|-------:|:----------|-------------------:|----------------:|-----------------:|-----------------------:|-----------------------:|\n|    2 | TikTok Mega Sale Sprint   | 2024-07-21   | 2026-07-11 | 3.37014e+10 | 322949786 |        567847 | 842.47 | Completed |             567847 |     1.45292e+13 |                0 |                      0 |                      0 |\n|    1 | TikTok Tech Review Series | 2024-07-21   | 2026-07-11 | 3.39246e+10 | 322094011 |        557520 | 821.71 | Active    |             557520 |     1.44908e+13 |                0 |                      0 |                      0 |",
+    "vector_evidence": "Không tìm thấy evidence đủ liên quan đến: 'Hãy phân tích hiệu suất các chiến dịch TikTok trong 2 năm qua, đối chiếu với brand guideline xem nội dung video đã chuẩn chưa và đề xuất hành động cụ thể.'"
+  },
+  "agent_logs": [
+    {
+      "agent_name": "Router Agent",
+      "status": "completed",
+      "message": "Luong xu ly: hybrid\n\nYeu cau nguoi dung: Hãy phân tích hiệu suất các chiến dịch TikTok trong 2 năm qua, đối chiếu với brand guideline xem nội dung video đã chuẩn chưa và đề xuất hành động cụ thể.\n\nCau truy van SQL da dung:\nSELECT\n  mc.id,\n  mc.campaign_name,\n  mc.start_date,\n  mc.end_date,\n  mc.budget,\n  mc.reach,\n  mc.conversions,\n  mc.roi,\n  mc.status,\n  COALESCE(SUM(s.units_sold),0) AS total_units_sold,\n  COALESCE(SUM(s.unit_price * s.units_sold),0) AS total_revenue,\n  COALESCE(SUM(ss.total_mentions),0) AS total_mentions,\n  COALESCE(SUM(ss.positive_score),0) AS total_positive_score,\n  COALESCE(SUM(ss.negative_score),0) AS total_negative_score\nFROM marketing_campaigns mc\nLEFT JOIN sales s ON s.campaign_id = mc.id\nLEFT JOIN social_sentiment ss ON ss.trending_platform = 'TikTok' AND ss.keyword = mc.campaign_name\nWHERE mc.channel = 'TikTok'\n  AND mc.end_date >= date('now', '-2 years')\nGROUP BY mc.id, mc.campaign_name, mc.start_date, mc.end_date, mc.budget, mc.reach, mc.conversions, mc.roi, mc.status\nORDER BY mc.end_date DESC\nLIMIT 10;\n\nEvidence tu SQL:\n|   id | campaign_name             | start_date   | end_date   |      budget |     reach |   conversions |    roi | status    |   total_units_sold |   total_revenue |   total_mentions |   total_positive_score |   total_negative_score |\n|-----:|:--------------------------|:-------------|:-----------|------------:|----------:|--------------:|-------:|:----------|-------------------:|----------------:|-----------------:|-----------------------:|-----------------------:|\n|    2 | TikTok Mega Sale Sprint   | 2024-07-21   | 2026-07-11 | 3.37014e+10 | 322949786 |        567847 | 842.47 | Completed |             567847 |     1.45292e+13 |                0 |                      0 |                      0 |\n|    1 | TikTok Tech Review Series | 2024-07-21   | 2026-07-11 | 3.39246e+10 | 322094011 |        557520 | 821.71 | Active    |             557520 |     1.44908e+13 |                0 |                      0 |                      0 |\n\nEvidence tu Vector DB:\nKhông tìm thấy evidence đủ liên quan đến: 'Hãy phân tích hiệu suất các chiến dịch TikTok trong 2 năm qua, đối chiếu với brand guideline xem nội dung video đã chuẩn chưa và đề xuất hành động cụ thể.'",
+      "timestamp": "2026-07-11T10:23:59.270759"
+    },
+    {
+      "agent_name": "Data Analyst Agent",
+      "status": "completed",
+      "message": "- Financial performance: revenue 90,876,848,790,000 VND, profit 90,666,274,252,492 VND, units sold 3,503,575, average order value 1,768,617,028 VND, conversion rate 0.176 %, ROAS 431.57, CPA/CAC 60,103 VND.  \n- Product mix: iPhone 15 Pro Max leads with 600,582 units and 21,014,364,180,000 VND revenue; Legacy Fast Charger 18W trails with 117,084 units and 17,562,600,000 VND revenue, indicating a need to scale the hero SKU and remediate the underperformer.  \n- Campaign effectiveness: Meta Retargeting Hub (id 4) delivers the highest ROI of 842.89 and success score 99.9, while CRM Loyalty Upgrade Offer (id 7) lags with ROI 798.0 and success score 52.1, suggesting prioritization of high‑ROI Meta/Google channels and reassessment of CRM tactics.",
+      "timestamp": "2026-07-11T10:24:10.001038"
+    },
+    {
+      "agent_name": "Data Analyst Agent",
+      "status": "reasoning",
+      "message": "We need to summarize the KPI set in exactly 3 concise bullet points. The KPI set is a dictionary with many metrics. We need to produce 3 bullet points. Must be concise, executive-ready, evidence-led. No title. Just 3 bullet points. Use professional high-level English. No emojis. Must preserve deterministic metrics exactly as provided. So we need to pick 3 key insights from the KPI set. Likely: overall revenue, profit, conversion rate, ROAS, best/worst product, best/worst campaign, etc. But we need exactly 3 bullet points. Let's craft:\n\n- Total revenue 90,876,848,790,000 VND with 3,503,575 units sold, yielding an average order value of 1,768,617,028 VND and a profit margin of 99.9% (profit 90,666,274,252,492 VND).\n- Conversion rate 0.176% and ROAS 431.57, with Meta Retargeting Hub (campaign id 4) delivering the highest ROI of 842.89 and campaign success score 99.9, while CRM Loyalty Upgrade Offer shows the lowest success score of 52.1.\n- iPhone 15 Pro Max leads sales with 600,582 units and 21,014,364,180,000 VND revenue; Legacy Fast Charger 18W lags with 117,084 units and 17,562,600,000 VND revenue, recommending scaling the hero SKU and revising pricing/bundling for the underperformer.\n\nNeed to ensure metrics exactly as provided: revenue 90876848790000.0, units_sold 3503575, profit 90666274252492.0, conversion_rate 0.0017590222856615008, CTR None, CPC None, CPA/CAC 60102.76289447208, ROAS 431.56618015389193, ROI 430.56618015389193, AOV 1768617028.783839, best_selling_product units 600582, worst 117084, best_campaign ROI 842.89, worst_campaign ROI 798.0, campaign_success_score average 87.2, etc.\n\nWe should mention conversion rate 0.176% (0.001759). ROAS 431.57. AOV 1,768,617,028 VND. CPA/CAC 60,102.76 VND. Provide best and worst product. Provide best campaign ROI. Provide recommendation.\n\nLet's craft 3 bullet points:\n\n1. Financial performance: revenue 90,876,848,790,000 VND, profit 90,666,274,252,492 VND, units sold 3,503,575, average order value 1,768,617,028 VND, conversion rate 0.176%, ROAS 431.57, CPA/CAC 60,103 VND.\n\n2. Product mix: iPhone 15 Pro Max top seller with 600,582 units and 21,014,364,180,000 VND revenue; Legacy Fast Charger 18W bottom with 117,084 units and 17,562,600,000 VND revenue, indicating a need to scale the hero SKU and remediate the underperformer.\n\n3. Campaign effectiveness: Meta Retargeting Hub (id 4) leads with ROI 842.89 and success score 99.9; CRM Loyalty Upgrade Offer (id 7) lags with ROI 798.0 and success score 52.1, suggesting focus on high‑ROI Meta/Google channels and reassessment of CRM tactics.\n\nCheck that we didn't add extra metrics. We included conversion rate, ROAS, CPA/CAC. Good.\n\nWe must not add a title. Just bullet points. Use dash or asterisks. Let's use bullet points with hyphen. Ensure concise.",
+      "timestamp": "2026-07-11T10:24:10.002030"
+    },
+    {
+      "agent_name": "Market Research Agent",
+      "status": "completed",
+      "message": "- **Top‑performing campaigns**:  \n  - *TikTok Mega Sale Sprint* (Jul 2024–Jul 2026) delivered an ROI of 842.47, reached 322,949,786 users, generated 567,847 conversions, and generated revenue of 14.53 trillion VND.  \n  - *TikTok Tech Review Series* (Jul 2024–Jul 2026) achieved an ROI of 821.71, reached 322,094,011 users, produced 557,520 conversions, and generated revenue of 14.49 trillion VND.\n\n- **Sentiment analysis gap**:  \n  All campaigns show zero total mentions, positive scores, and negative scores in the social sentiment table, indicating that sentiment data is unavailable for assessing brand guideline compliance.\n\n- **Actionable insight**:  \n  Without sentiment evidence, the current data cannot confirm whether video content aligns with brand guidelines; a dedicated sentiment tracking initiative is required to evaluate compliance and inform future creative adjustments.",
+      "timestamp": "2026-07-11T10:24:10.002960"
+    },
+    {
+      "agent_name": "Market Research Agent",
+      "status": "reasoning",
+      "message": "We need to return exactly 3 concise bullet points on market signals. The instruction: \"Return exactly 3 concise bullet points on the market signals.\" We have evidence from SQL table. We need to analyze performance of TikTok campaigns in last 2 years, compare with brand guideline? But we don't have brand guideline evidence. So we must state limitation. Provide bullet points: performance metrics, sentiment, and maybe lack of sentiment data. Use evidence. Provide 3 bullet points. Ensure no emojis, professional. Let's craft.\n\nBullet 1: Top campaign performance: \"TikTok Mega Sale Sprint\" achieved ROI 842.47, reach 322,949,786, conversions 567,847, revenue 14.5292 trillion VND. Bullet 2: \"TikTok Tech Review Series\" ROI 821.71, reach 322,094,011, conversions 557,520, revenue 14.4908 trillion VND. Bullet 3: Sentiment data missing: zero mentions, positive, negative scores; cannot assess brand guideline compliance. Provide limitation. Ensure exactly 3 bullet points.",
+      "timestamp": "2026-07-11T10:24:10.003491"
+    },
+    {
+      "agent_name": "Campaign Performance Agent",
+      "status": "completed",
+      "message": "- **Meta Retargeting Hub (Meta)** – Highest ROI of 842.89, 571,609 conversions from a 33.9 B VND budget, and a campaign‑success score of 99.9, making it the strongest performer across all channels.  \n- **CRM Loyalty Upgrade Offer (CRM)** – Lowest ROI of 798.0, only 53,819 conversions from a 3.37 B VND budget, and a success score of 52.1, marking it as the weakest campaign overall.  \n- **TikTok campaigns** – Mega Sale Sprint (ROI 842.47) and Tech Review Series (ROI 821.71) are competitive but still trail the Meta Retargeting Hub; sentiment metrics are unavailable, limiting content‑quality assessment.",
+      "timestamp": "2026-07-11T10:24:10.004022"
+    },
+    {
+      "agent_name": "Campaign Performance Agent",
+      "status": "reasoning",
+      "message": "We need to produce exactly 3 concise bullet points explaining strongest and weakest campaigns. Use evidence: strongest campaign is Meta Retargeting Hub with ROI 842.89, campaign_success_score 99.9. Weakest campaign is CRM Loyalty Upgrade Offer with ROI 798.0, score 52.1. Also mention TikTok campaigns: Mega Sale Sprint ROI 842.47, Tech Review Series 821.71. But question: \"Explain the strongest and weakest campaigns in exactly 3 concise bullet points.\" So we need 3 bullet points: one for strongest overall, one for weakest overall, and maybe one for TikTok context? But we need exactly 3 bullet points. We can combine: strongest overall, weakest overall, and note TikTok performance relative. Provide evidence. Let's craft.\n\nBullet 1: Strongest campaign: Meta Retargeting Hub – ROI 842.89, conversions 571,609, budget 33.9B VND, success score 99.9.\n\nBullet 2: Weakest campaign: CRM Loyalty Upgrade Offer – ROI 798.0, conversions 53,819, budget 3.37B VND, success score 52.1.\n\nBullet 3: TikTok campaigns are competitive: Mega Sale Sprint ROI 842.47, Tech Review Series ROI 821.71, both near top but still below Meta Retargeting Hub; no sentiment data available.\n\nMake sure concise.",
+      "timestamp": "2026-07-11T10:24:10.004022"
+    },
+    {
+      "agent_name": "Product Strategy Agent",
+      "status": "completed",
+      "message": "- Prioritise the iPhone 15 Pro Max as the flagship SKU, allocating 40 % of the next‑quarter marketing budget to its promotion and inventory replenishment.  \n- Address the Legacy Fast Charger 18W by implementing channel‑specific pricing or bundling with high‑margin accessories, targeting a 15 % lift in units sold within 90 days.  \n- Conduct a TikTok content audit against brand guidelines; due to insufficient sentiment data, initiate a rapid review of the two top TikTok campaigns (Mega Sale Sprint and Tech Review Series) to ensure compliance and identify creative adjustments that could improve conversion rates.",
+      "timestamp": "2026-07-11T10:24:10.005224"
+    },
+    {
+      "agent_name": "Product Strategy Agent",
+      "status": "reasoning",
+      "message": "We need to produce exactly 3 concise bullet points recommending product priorities and next actions. Must be based on deterministic sales performance. The user also wants analysis of TikTok campaigns and brand guideline compliance, but we lack evidence. We should state limitation. Provide bullet points: product priorities: scale iPhone 15 Pro Max, address Legacy Fast Charger 18W, consider bundling. Next actions: focus on TikTok content quality, but lack evidence. Provide recommendation to audit TikTok videos against brand guidelines, but note evidence missing. Keep 3 bullets.",
+      "timestamp": "2026-07-11T10:24:10.005224"
+    },
+    {
+      "agent_name": "Creative Researcher Agent",
+      "status": "completed",
+      "message": "- The two highest‑performing TikTok campaigns (Mega Sale Sprint and Tech Review Series) delivered ~322 million reach, ~560 k conversions, ROI ≈ 820–842, and generated ~1.45 trillion VND revenue, yet recorded zero social mentions and sentiment scores, suggesting strong sales impact but lack of measurable audience sentiment data.",
+      "timestamp": "2026-07-11T10:24:10.006289"
+    },
+    {
+      "agent_name": "Creative Researcher Agent",
+      "status": "reasoning",
+      "message": "We need to produce exactly one concise bullet point summarizing the SQL data. The data shows two campaigns: TikTok Mega Sale Sprint and TikTok Tech Review Series, both from 2024-07-21 to 2026-07-11, huge budgets, reach, conversions, ROI, completed/active, units sold, revenue, mentions zero. So bullet point summarizing that. Probably: \"Top 10 TikTok campaigns over last 2 years show high reach (~322M), conversions (~560k), ROI ~820-842, with zero social mentions, indicating strong brand visibility but limited sentiment data.\" Should be concise bullet point.",
+      "timestamp": "2026-07-11T10:24:10.006289"
+    },
+    {
+      "agent_name": "Insight Synthesizer Agent",
+      "status": "completed",
+      "message": "- Hai chiến dịch TikTok “Mega Sale Sprint” và “Tech Review Series” đạt ROI lần lượt 842,47 và 821,71, với ngân sách 33,7 tỷ VND và 33,9 tỷ VND, tạo doanh thu 14,53 tỷ VND và 14,49 tỷ VND; tuy nhiên không có dữ liệu đề cập đến lượt nhắc đến hay cảm xúc, do đó chưa thể xác định mức độ tuân thủ hướng dẫn thương hiệu.  \n- Triển khai hệ thống theo dõi cảm xúc (sentiment tracking) cho nội dung TikTok, thực hiện audit nội dung video so với brand guideline và điều chỉnh kịch bản/định dạng nếu phát hiện vi phạm, nhằm nâng cao độ tin cậy và tăng conversion.  \n- Dựa vào ROI cao nhất của Meta Retargeting Hub (842,89) so với TikTok, phân bổ 30 % ngân sách tiếp thị tới Meta, giữ 40 % cho iPhone 15 Pro Max, và duy trì 30 % cho TikTok với điều kiện cải thiện nội dung và đo lường sentiment, nhằm tối đa hóa ROAS.",
+      "timestamp": "2026-07-11T10:24:16.312250"
+    },
+    {
+      "agent_name": "Insight Synthesizer Agent",
+      "status": "reasoning",
+      "message": "We need to produce exactly 3 concise strategic bullet points in fluent professional Vietnamese. Must include budgets translated to 'tỷ VND' and ROIs of TikTok campaigns. Also mention brand guideline compliance and sentiment data absence. Provide actionable decisions. Must not include any system prefixes, logs, status notes, or headers. Just bullet points.\n\nWe need to parse budgets: 3.37014e+10 = 33,701,400,000 VND = 33.7 tỷ VND. 3.39246e+10 = 33,924,600,000 VND = 33.9 tỷ VND. ROI values: 842.47 and 821.71. Must state budgets and ROIs.\n\nAlso mention that sentiment data missing, so need to implement sentiment tracking. Also mention that content likely compliant but cannot confirm; propose audit.\n\nAlso mention that Meta Retargeting Hub is higher ROI but TikTok still competitive; maybe allocate budget.\n\nWe need 3 bullet points.\n\nLet's craft:\n\n- Đánh giá hiệu suất: Hai chiến dịch TikTok “Mega Sale Sprint” và “Tech Review Series” đạt ROI lần lượt 842,47 và 821,71 với ngân sách 33,7 tỷ VND và 33,9 tỷ VND, tạo doanh thu 14,53 tỷ VND và 14,49 tỷ VND, nhưng không có dữ liệu đề cập đến lượt nhắc đến hay cảm xúc, do đó chưa thể xác định mức độ tuân thủ hướng dẫn thương hiệu.  \n- Hành động khẩn cấp: Triển khai hệ thống theo dõi cảm xúc (sentiment tracking) cho nội dung TikTok, thực hiện audit nội dung video so với brand guideline, và điều chỉnh kịch bản/định dạng nếu phát hiện vi phạm, nhằm nâng cao độ tin cậy và tăng conversion.  \n- Tối ưu ngân sách: Dựa vào ROI cao nhất của Meta Retargeting Hub (842,89) so với TikTok, nên phân bổ 30 % ngân sách tiếp thị tới Meta, giữ 40 % cho iPhone 15 Pro Max, và duy trì 30 % cho TikTok với điều kiện cải thiện nội dung và đo lường sentiment, nhằm tối đa hóa ROAS.\n\nMake sure bullet points are concise. Use bullet markers like \"-\". Ensure no extra headings. Provide in Vietnamese.",
+      "timestamp": "2026-07-11T10:24:16.312250"
+    }
+  ],
+  "agent_statuses": [
+    {
+      "agent_name": "Data Analyst Agent",
+      "latency_ms": 10720,
+      "provider": "nvidia-nim",
+      "model": "openai/gpt-oss-20b",
+      "error": null,
+      "summary": "- Financial performance: revenue 90,876,848,790,000 VND, profit 90,666,274,252,492 VND, units sold 3,503,575, average order value 1,768,617,028 VND, conversion rate 0.176 %, ROAS 4"
+    },
+    {
+      "agent_name": "Market Research Agent",
+      "latency_ms": 4951,
+      "provider": "nvidia-nim",
+      "model": "openai/gpt-oss-20b",
+      "error": null,
+      "summary": "- **Top‑performing campaigns**:  \n  - *TikTok Mega Sale Sprint* (Jul 2024–Jul 2026) delivered an ROI of 842.47, reached 322,949,786 users, generated 567,847 conversions, and genera"
+    },
+    {
+      "agent_name": "Campaign Performance Agent",
+      "latency_ms": 5072,
+      "provider": "nvidia-nim",
+      "model": "openai/gpt-oss-20b",
+      "error": null,
+      "summary": "- **Meta Retargeting Hub (Meta)** – Highest ROI of 842.89, 571,609 conversions from a 33.9 B VND budget, and a campaign‑success score of 99.9, making it the strongest performer acr"
+    },
+    {
+      "agent_name": "Product Strategy Agent",
+      "latency_ms": 3787,
+      "provider": "nvidia-nim",
+      "model": "openai/gpt-oss-20b",
+      "error": null,
+      "summary": "- Prioritise the iPhone 15 Pro Max as the flagship SKU, allocating 40 % of the next‑quarter marketing budget to its promotion and inventory replenishment.  \n- Address the Legacy Fa"
+    },
+    {
+      "agent_name": "Creative Researcher Agent",
+      "latency_ms": 3235,
+      "provider": "nvidia-nim-fallback",
+      "model": "openai/gpt-oss-20b",
+      "error": null,
+      "summary": "- The two highest‑performing TikTok campaigns (Mega Sale Sprint and Tech Review Series) delivered ~322 million reach, ~560 k conversions, ROI ≈ 820–842, and generated ~1.45 trillio"
+    },
+    {
+      "agent_name": "Insight Synthesizer Agent",
+      "latency_ms": 6305,
+      "provider": "nvidia-nim",
+      "model": "openai/gpt-oss-20b",
+      "error": null,
+      "summary": "- Hai chiến dịch TikTok “Mega Sale Sprint” và “Tech Review Series” đạt ROI lần lượt 842,47 và 821,71, với ngân sách 33,7 tỷ VND và 33,9 tỷ VND, tạo doanh thu 14,53 tỷ VND và 14,49 "
+    }
+  ],
+  "response_markdown": "### Phản hồi nhanh\n- Luồng xử lý: **Hybrid**.\n- Dữ liệu đã được đối chiếu từ SQLite marketing với guardrail chỉ-đọc.\n- Hệ thống đã tham chiếu tri thức thương hiệu nội bộ từ ChromaDB.\n- Hai chiến dịch TikTok “Mega Sale Sprint” và “Tech Review Series” đạt ROI lần lượt 842,47 và 821,71, với ngân sách 33,7 tỷ VND và 33,9 tỷ VND, tạo doanh thu 14,53 tỷ VND và 14,49 tỷ VND; tuy nhiên không có dữ liệu đề cập đến lượt nhắc đến hay cảm xúc, do đó chưa thể xác định mức độ tuân thủ hướng dẫn thương hiệu.  \n- Triển khai hệ thống theo dõi cảm xúc (sentiment tracking) cho nội dung TikTok, thực hiện audit nội dung video so với brand guideline và điều chỉnh kịch bản/định dạng nếu phát hiện vi phạm, nhằm nâng cao độ tin cậy và tăng conversion.  \n- Dựa vào ROI cao nhất của Meta Retargeting Hub (842,89) so với TikTok, phân bổ 30 % ngân sách tiếp thị tới Meta, giữ 40 % cho iPhone 15 Pro Max, và duy trì 30 % cho TikTok với điều kiện cải thiện nội dung và đo lường sentiment, nhằm tối đa hóa ROAS.",
+  "artifact": null
+}

@@ -1,6 +1,7 @@
 ﻿from src.init_db import init_db
 from src.core.pipeline import CorePipelineService
 from src.core.repository import DatabaseTool
+from src.vector_db import BrandKnowledgeDB, SimpleHashEmbeddingFunction
 
 
 def test_dashboard_data_matches_contract_for_chart_artifact(tmp_path, monkeypatch):
@@ -11,7 +12,15 @@ def test_dashboard_data_matches_contract_for_chart_artifact(tmp_path, monkeypatc
     monkeypatch.setenv("ENABLE_MOCK_LLM", "true")
     monkeypatch.setenv("DDGS_ENABLED", "false")
 
-    service = CorePipelineService(repository=DatabaseTool(db_path=db_path, processed_dir=processed_dir))
+    service = CorePipelineService(
+        repository=DatabaseTool(db_path=db_path, processed_dir=processed_dir),
+        knowledge_db=BrandKnowledgeDB(
+            db_path=str(tmp_path / "chromadb"),
+            content_dir=str(tmp_path / "empty_content"),
+            embedding_fn=SimpleHashEmbeddingFunction(),
+        ),
+        memory_db_path=tmp_path / "memory.db",
+    )
     service.run_pipeline_sync(
         run_id="dash001",
         user_query="Váº½ biá»ƒu Ä‘á»“ doanh thu theo campaign vÃ  táº¡o dashboard KPI marketing ngáº¯n gá»n.",

@@ -1,0 +1,510 @@
+items:
+  - knowledge_id: metric.revenue
+    name: Total Sales Revenue
+    knowledge_type: METRIC
+    domain: marketing_analytics_measurement
+    category: commercial_performance
+    description: Gross sales revenue summed across all sales transactions/batches.
+    definition: SUM(units_sold * unit_price) across sales records.
+    applicability:
+      - Executive revenue reporting and trend comparison
+    prerequisites:
+      - sales.units_sold
+      - sales.unit_price
+    limitations:
+      - Synthetic demo dataset; excludes returns or unrecorded discounts.
+    source: Di Dong Viet Internal SQLite Schema
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: INTERNAL_SYNTHETIC_DATASET
+    verification_status: verified
+    unit: VND
+    required_source_fields:
+      - sales.units_sold
+      - sales.unit_price
+    data_availability: SUPPORTED
+    calculation_grain: portfolio_or_sku_or_campaign
+    attribution_requirements: Direct sales aggregation.
+    formula_id: null
+    caveats:
+      - Gross revenue without COGS or return deductions.
+
+  - knowledge_id: metric.asp
+    name: Average Selling Price (ASP)
+    knowledge_type: METRIC
+    domain: pricing_strategy
+    category: pricing_and_unit_economics
+    description: Average realized price per unit sold (revenue / units_sold).
+    definition: Total revenue divided by total units sold.
+    applicability:
+      - Pricing mix and SKU tier analysis
+    prerequisites:
+      - sales.units_sold
+      - sales.unit_price
+    limitations:
+      - Not Average Order Value (AOV); cannot measure basket size without order_id.
+    source: Established Retail Analytics Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    unit: VND per unit
+    required_source_fields:
+      - sales.units_sold
+      - sales.unit_price
+    data_availability: SUPPORTED
+    calculation_grain: portfolio_or_sku
+    attribution_requirements: None.
+    formula_id: formula.asp
+    caveats:
+      - Distinct from AOV (which is UNSUPPORTED).
+
+  - knowledge_id: metric.aov
+    name: Average Order Value (AOV)
+    knowledge_type: METRIC
+    domain: marketing_analytics_measurement
+    category: transaction_economics
+    description: Average revenue per customer order (total_revenue / number_of_orders).
+    definition: Total revenue divided by count of unique order IDs.
+    applicability:
+      - Order basket size measurement
+    prerequisites:
+      - order_id
+    limitations:
+      - UNSUPPORTED because order_id is missing; sales rows are aggregated multi-unit batches.
+    source: Established E-Commerce Analytics Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: FORMULA_DEFINITION
+    verification_status: verified
+    unit: VND per order
+    required_source_fields:
+      - order_id
+      - order_revenue
+    data_availability: UNSUPPORTED
+    calculation_grain: order
+    attribution_requirements: None.
+    formula_id: formula.aov
+    caveats:
+      - Never substitute revenue / units_sold (ASP) or revenue / len(sales) for AOV.
+
+  - knowledge_id: metric.roas_proxy
+    name: Attributed Revenue-to-Budget Ratio (ROAS Proxy)
+    knowledge_type: METRIC
+    domain: marketing_analytics_measurement
+    category: campaign_efficiency
+    description: Attributed revenue divided by campaign budget (proxy for ROAS).
+    definition: SUM(revenue) / SUM(marketing_campaigns.budget).
+    applicability:
+      - Directional campaign efficiency comparison within synthetic dataset
+    prerequisites:
+      - sales.campaign_id
+      - marketing_campaigns.budget
+    limitations:
+      - Uses budget as spend proxy; single-touch synthetic attribution only.
+    source: Di Dong Viet Internal SQLite Schema
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: INTERNAL_SYNTHETIC_DATASET
+    verification_status: verified
+    unit: ratio (x)
+    required_source_fields:
+      - sales.units_sold
+      - sales.unit_price
+      - sales.campaign_id
+      - marketing_campaigns.budget
+    data_availability: PARTIALLY_SUPPORTED
+    calculation_grain: portfolio_or_campaign
+    attribution_requirements: Single-touch campaign_id; no multi-touch or incrementality.
+    formula_id: formula.roas_proxy
+    caveats:
+      - Budget is not verified accounting expenditure.
+
+  - knowledge_id: metric.true_roi
+    name: Verified Return on Investment (ROI)
+    knowledge_type: METRIC
+    domain: marketing_analytics_measurement
+    category: financial_performance
+    description: Net financial return incorporating COGS and operating costs relative to actual spend.
+    definition: (Gross Margin - Actual Marketing Spend) / Actual Marketing Spend.
+    applicability:
+      - True financial profitability evaluation
+    prerequisites:
+      - cogs
+      - actual_marketing_spend
+    limitations:
+      - UNSUPPORTED because COGS and audited actual spend are absent; only revenue_to_budget_return_proxy is computable.
+    source: Established Marketing Finance Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    unit: ratio (x)
+    required_source_fields:
+      - revenue
+      - cogs
+      - actual_marketing_spend
+    data_availability: UNSUPPORTED
+    calculation_grain: portfolio_or_campaign
+    attribution_requirements: Verified incremental or attributed profit.
+    formula_id: null
+    caveats:
+      - Use revenue_to_budget_return_proxy only when explicitly labeled as a proxy excluding COGS.
+
+  - knowledge_id: metric.budget_per_conversion
+    name: Budget per Conversion
+    knowledge_type: METRIC
+    domain: advertising_promotion
+    category: acquisition_cost_proxy
+    description: Planned/synthetic campaign budget divided by recorded conversions.
+    definition: SUM(marketing_campaigns.budget) / SUM(marketing_campaigns.conversions).
+    applicability:
+      - Directional campaign cost efficiency proxy
+    prerequisites:
+      - marketing_campaigns.budget
+      - marketing_campaigns.conversions
+    limitations:
+      - Not verified CPA/CAC due to budget proxy and missing customer_id.
+    source: Di Dong Viet Internal SQLite Schema
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: INTERNAL_SYNTHETIC_DATASET
+    verification_status: verified
+    unit: VND per conversion
+    required_source_fields:
+      - marketing_campaigns.budget
+      - marketing_campaigns.conversions
+    data_availability: PARTIALLY_SUPPORTED
+    calculation_grain: campaign_or_portfolio
+    attribution_requirements: Campaign-level synthetic conversion count.
+    formula_id: formula.budget_per_conversion
+    caveats:
+      - Qualified proxy; do not present as audited CPA or CAC.
+
+  - knowledge_id: metric.conversion_to_reach_ratio
+    name: Conversion-to-Reach Ratio
+    knowledge_type: METRIC
+    domain: advertising_promotion
+    category: funnel_efficiency
+    description: Conversions divided by cumulative campaign reach over campaign lifetime.
+    definition: SUM(marketing_campaigns.conversions) / SUM(marketing_campaigns.reach).
+    applicability:
+      - Campaign reach-to-conversion efficiency diagnostics
+    prerequisites:
+      - marketing_campaigns.conversions
+      - marketing_campaigns.reach
+    limitations:
+      - Distinct from click CVR (conversions/clicks) and session CVR (conversions/sessions).
+    source: Di Dong Viet Internal SQLite Schema
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: INTERNAL_SYNTHETIC_DATASET
+    verification_status: verified
+    unit: ratio (0..1)
+    required_source_fields:
+      - marketing_campaigns.conversions
+      - marketing_campaigns.reach
+    data_availability: PARTIALLY_SUPPORTED
+    calculation_grain: campaign_or_portfolio
+    attribution_requirements: Campaign lifetime aggregate.
+    formula_id: formula.conversion_to_reach_ratio
+    caveats:
+      - Reach in synthetic dataset equals cumulative impressions.
+
+  - knowledge_id: metric.ctr
+    name: Click-Through Rate (CTR)
+    knowledge_type: METRIC
+    domain: digital_social_marketing
+    category: paid_media_engagement
+    description: Ratio of ad clicks to ad impressions.
+    definition: Total clicks divided by total impressions.
+    applicability:
+      - Creative and ad relevance diagnostics
+    prerequisites:
+      - clicks
+      - impressions
+    limitations:
+      - UNSUPPORTED because clicks and impressions columns are absent from schema.
+    source: Established Digital Advertising Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    unit: percentage (%)
+    required_source_fields:
+      - clicks
+      - impressions
+    data_availability: UNSUPPORTED
+    calculation_grain: campaign_or_ad
+    attribution_requirements: Ad-platform click & impression telemetry.
+    formula_id: null
+    caveats:
+      - Must return missing/unavailable status; never estimate.
+
+  - knowledge_id: metric.cpc
+    name: Cost Per Click (CPC)
+    knowledge_type: METRIC
+    domain: digital_social_marketing
+    category: paid_media_cost
+    description: Average advertising spend per ad click.
+    definition: Actual ad spend divided by total clicks.
+    applicability:
+      - Paid media bidding efficiency
+    prerequisites:
+      - actual_spend
+      - clicks
+    limitations:
+      - UNSUPPORTED because clicks and actual spend telemetry are absent from schema.
+    source: Established Digital Advertising Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    unit: VND per click
+    required_source_fields:
+      - actual_spend
+      - clicks
+    data_availability: UNSUPPORTED
+    calculation_grain: campaign_or_ad
+    attribution_requirements: Ad-platform click & spend telemetry.
+    formula_id: null
+    caveats:
+      - Must return missing/unavailable status; never estimate.
+
+  - knowledge_id: metric.units_sold
+    name: Total Units Sold
+    knowledge_type: METRIC
+    domain: marketing_analytics_measurement
+    category: commercial_performance
+    description: Total product units sold across all sales records.
+    definition: SUM(sales.units_sold) across the dataset window.
+    applicability:
+      - Portfolio and SKU volume tracking
+    prerequisites:
+      - sales.units_sold
+    limitations:
+      - Synthetic demo dataset; excludes returns or cancelled orders.
+    source: Di Dong Viet Internal SQLite Schema
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: INTERNAL_SYNTHETIC_DATASET
+    verification_status: verified
+    unit: units
+    required_source_fields:
+      - sales.units_sold
+    data_availability: SUPPORTED
+    calculation_grain: portfolio_or_sku
+    attribution_requirements: Direct sales aggregation.
+    formula_id: null
+    caveats:
+      - Represents unit volume only, not distinct order count.
+
+  - knowledge_id: metric.revenue_minus_budget_proxy
+    name: Revenue Minus Budget Proxy
+    knowledge_type: METRIC
+    domain: marketing_analytics_measurement
+    category: financial_performance_proxy
+    description: Gross sales revenue minus planned marketing campaign budget (proxy excluding COGS).
+    definition: SUM(revenue) - SUM(marketing_campaigns.budget).
+    applicability:
+      - Directional top-line contribution proxy when COGS is absent
+    prerequisites:
+      - sales.units_sold
+      - sales.unit_price
+      - marketing_campaigns.budget
+    limitations:
+      - Not actual net profit; COGS, operating expenses, and audited ad spend are absent.
+    source: Di Dong Viet Internal SQLite Schema
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: INTERNAL_SYNTHETIC_DATASET
+    verification_status: verified
+    unit: VND
+    required_source_fields:
+      - sales.units_sold
+      - sales.unit_price
+      - marketing_campaigns.budget
+    data_availability: PARTIALLY_SUPPORTED
+    calculation_grain: portfolio
+    attribution_requirements: Aggregate portfolio comparison.
+    formula_id: formula.revenue_minus_budget_proxy
+    caveats:
+      - Excludes COGS and non-campaign operating costs; do not present as verified profit.
+
+  - knowledge_id: metric.revenue_to_budget_return_proxy
+    name: Revenue-to-Budget Return Proxy (ROI Proxy)
+    knowledge_type: METRIC
+    domain: marketing_analytics_measurement
+    category: financial_performance_proxy
+    description: Ratio of (revenue - budget) to campaign budget (proxy for ROI excluding COGS).
+    definition: (SUM(revenue) - SUM(marketing_campaigns.budget)) / SUM(marketing_campaigns.budget).
+    applicability:
+      - Directional return proxy comparison within synthetic dataset
+    prerequisites:
+      - sales.units_sold
+      - sales.unit_price
+      - marketing_campaigns.budget
+    limitations:
+      - Not verified financial ROI; COGS and audited actual spend are absent.
+    source: Di Dong Viet Internal SQLite Schema
+    source_url: null
+    author_or_organization: Di Dong Viet Internal Analytics
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: INTERNAL_SYNTHETIC_DATASET
+    verification_status: verified
+    unit: ratio (x)
+    required_source_fields:
+      - sales.units_sold
+      - sales.unit_price
+      - marketing_campaigns.budget
+    data_availability: PARTIALLY_SUPPORTED
+    calculation_grain: portfolio
+    attribution_requirements: Aggregate portfolio comparison.
+    formula_id: formula.revenue_to_budget_return_proxy
+    caveats:
+      - Excludes COGS and uses planned budget as spend proxy.
+
+  - knowledge_id: metric.true_profit
+    name: Verified Net Profit
+    knowledge_type: METRIC
+    domain: marketing_analytics_measurement
+    category: financial_performance
+    description: Net profit after deducting COGS, actual ad spend, and operating costs.
+    definition: Revenue - COGS - Actual Marketing Spend - Operating Costs.
+    applicability:
+      - Financial profitability accounting
+    prerequisites:
+      - revenue
+      - cogs
+      - operating_costs
+    limitations:
+      - Verified profit requires COGS and operating cost fields, which are absent from the schema.
+    source: Established Marketing Finance Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    unit: VND
+    required_source_fields:
+      - revenue
+      - cogs
+      - operating_costs
+    data_availability: UNSUPPORTED
+    calculation_grain: portfolio_or_sku
+    attribution_requirements: Audited financial accounting.
+    formula_id: null
+    caveats:
+      - Only revenue_minus_budget_proxy is computable in the current schema.
+
+  - knowledge_id: metric.actual_cpa
+    name: Verified Cost Per Acquisition (CPA/CAC)
+    knowledge_type: METRIC
+    domain: advertising_promotion
+    category: acquisition_cost
+    description: Audited actual advertising spend divided by unique acquired customers or orders.
+    definition: Actual Ad Spend / Count(Distinct Acquired Customers).
+    applicability:
+      - Customer acquisition cost accounting
+    prerequisites:
+      - actual_marketing_spend
+      - customer_id
+    limitations:
+      - Verified CPA/CAC requires audited actual ad spend and customer_id, which are absent from the schema.
+    source: Established Digital Marketing Standard
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: VERIFIED_AUTHORITATIVE
+    source_tier: ACADEMIC_EDUCATIONAL
+    origin_category: ESTABLISHED_DOMAIN_KNOWLEDGE
+    verification_status: verified
+    unit: VND per customer
+    required_source_fields:
+      - actual_marketing_spend
+      - customer_id
+    data_availability: UNSUPPORTED
+    calculation_grain: campaign_or_portfolio
+    attribution_requirements: Verified customer acquisition tracking.
+    formula_id: null
+    caveats:
+      - Use budget_per_conversion only as a qualified proxy.

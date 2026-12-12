@@ -27,7 +27,7 @@ def _ensure_signal_updates(report_content: str, run_id: str = "", settings: dict
             learning_content=entry["learning_content"],
             run_id=run_id,
         )
-        if "âœ“" in result or "Ã¢Å“â€¦" in result:
+        if "✔" in result or "✅" in result or "âœ“" in result:
             success_count += 1
     return success_count
 

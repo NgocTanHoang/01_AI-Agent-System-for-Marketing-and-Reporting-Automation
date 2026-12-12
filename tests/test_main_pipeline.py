@@ -5,6 +5,8 @@ import main as main_module
 from src.init_db import init_db
 from src.core.pipeline import CorePipelineService
 from src.core.repository import DatabaseTool
+from src.core.sql_scope import resolve_sales_scope
+from src.vector_db import BrandKnowledgeDB, SimpleHashEmbeddingFunction
 
 
 def test_ensure_signal_updates_uses_current_run_id(monkeypatch):
@@ -42,7 +44,15 @@ def test_mock_pipeline_persists_report_and_dashboard(tmp_path, monkeypatch):
     monkeypatch.setenv("ENABLE_MOCK_LLM", "true")
     monkeypatch.setenv("DDGS_ENABLED", "false")
 
-    service = CorePipelineService(repository=DatabaseTool(db_path=db_path, processed_dir=processed_dir))
+    service = CorePipelineService(
+        repository=DatabaseTool(db_path=db_path, processed_dir=processed_dir),
+        knowledge_db=BrandKnowledgeDB(
+            db_path=str(tmp_path / "chromadb"),
+            content_dir=str(tmp_path / "empty_content"),
+            embedding_fn=SimpleHashEmbeddingFunction(),
+        ),
+        memory_db_path=tmp_path / "memory.db",
+    )
     result = service.run_pipeline_sync(run_id="mockrun1")
 
     assert result["status"] == "COMPLETED"
@@ -57,6 +67,30 @@ def test_mock_pipeline_persists_report_and_dashboard(tmp_path, monkeypatch):
     assert Path(service.state.dashboard_path).exists()
 
 
+def test_sql_quarter_and_region_use_scoped_metrics_for_chat_and_dashboard(tmp_path):
+    db_path = tmp_path / "marketing.db"
+    init_db(str(db_path))
+    repo = DatabaseTool(db_path=db_path, processed_dir=tmp_path / "processed")
+    service = CorePipelineService(repository=repo, memory_db_path=tmp_path / "memory.db")
+    region = repo.fetch_one("SELECT region FROM sales WHERE launch_date LIKE '2026-01%' LIMIT 1")["region"]
+    expected = repo.fetch_one(
+        "SELECT SUM(units_sold * unit_price) AS revenue FROM sales WHERE launch_date >= ? "
+        "AND launch_date < ? AND region = ?", ("2026-01-01", "2026-04-01", region),
+    )["revenue"]
+    portfolio = repo.fetch_one("SELECT SUM(units_sold * unit_price) AS revenue FROM sales")["revenue"]
+    result = service.run_pipeline_sync(
+        user_query=f"Doanh thu quý 1 năm 2026 tại {region} là bao nhiêu?",
+        analysis_mode="fast", data_source="sql",
+    )
+    assert f"{expected:,.0f} VND" in result["response_markdown"]
+    assert f"{portfolio:,.0f} VND" not in result["response_markdown"]
+    assert region in result["response_markdown"]
+    dashboard = service.get_dashboard_data(run_id=result["run_id"])
+    assert next(card for card in dashboard["kpi_cards"] if card["key"] == "revenue")["value"] == expected
+    assert dashboard["route_trace"]["sql_scope"]["parameters"] == ["2026-01-01", "2026-04-01", region]
+    assert resolve_sales_scope("Doanh thu tháng 6/2026", []).select()[1] == ("2026-06-01", "2026-07-01")
+
+
 def test_latest_persisted_dashboard_survives_failed_run(tmp_path, monkeypatch):
     db_path = tmp_path / "marketing.db"
     processed_dir = tmp_path / "processed"
@@ -66,7 +100,15 @@ def test_latest_persisted_dashboard_survives_failed_run(tmp_path, monkeypatch):
     monkeypatch.setenv("ENABLE_MOCK_LLM", "true")
     monkeypatch.setenv("DDGS_ENABLED", "false")
 
-    service = CorePipelineService(repository=DatabaseTool(db_path=db_path, processed_dir=processed_dir))
+    service = CorePipelineService(
+        repository=DatabaseTool(db_path=db_path, processed_dir=processed_dir),
+        knowledge_db=BrandKnowledgeDB(
+            db_path=str(tmp_path / "chromadb"),
+            content_dir=str(tmp_path / "empty_content"),
+            embedding_fn=SimpleHashEmbeddingFunction(),
+        ),
+        memory_db_path=tmp_path / "memory.db",
+    )
     service.run_pipeline_sync(run_id="okrun001")
     latest_success_dashboard = service.get_dashboard_data()
 

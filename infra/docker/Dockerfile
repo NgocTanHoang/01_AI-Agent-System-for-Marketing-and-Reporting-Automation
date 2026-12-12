@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements-web.txt ./
+COPY requirements-core.txt requirements-web.txt ./
 
 RUN pip install --upgrade pip && \
     pip install -r requirements-web.txt

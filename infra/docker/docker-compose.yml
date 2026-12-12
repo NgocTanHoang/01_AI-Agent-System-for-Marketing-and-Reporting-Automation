@@ -9,10 +9,8 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ../../data/raw:/host-data/raw:ro
-      - ../../data/chromadb:/host-data/chromadb:ro
-      - ../../data/processed:/host-data/processed
-      - ../../logs:/host-data/logs
+      - ../../data:/app/data
+      - ../../logs:/app/logs
     environment:
       CORE_DATABASE_URL: ${CORE_DATABASE_URL:-sqlite:///data/raw/marketing_intelligence.db}
       TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
@@ -20,7 +18,7 @@ services:
       DDGS_ENABLED: ${DDGS_ENABLED:-true}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-auto}
       HEALTHCHECK_MODE: ${HEALTHCHECK_MODE:-web}
-      HEALTHCHECK_URL: ${HEALTHCHECK_URL:-http://127.0.0.1:8000/api/health}
+      HEALTHCHECK_URL: ${HEALTHCHECK_URL:-http://127.0.0.1:8000/api/ready}
       HEALTHCHECK_REQUIRE_VECTOR_MODULES: ${HEALTHCHECK_REQUIRE_VECTOR_MODULES:-false}
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:80,http://127.0.0.1:80,http://localhost:8000,http://127.0.0.1:8000}
       NVIDIA_RPM_LIMIT: ${NVIDIA_RPM_LIMIT:-40}
@@ -39,7 +37,25 @@ services:
       SQLITE_BUSY_TIMEOUT_MS: ${SQLITE_BUSY_TIMEOUT_MS:-30000}
       SQLITE_ENABLE_WAL: ${SQLITE_ENABLE_WAL:-true}
       ENABLE_VECTOR_HEALTHCHECK: ${ENABLE_VECTOR_HEALTHCHECK:-true}
+      SERVE_FRONTEND_DIST: "false"
+      REQUIRE_FRONTEND_DIST: "false"
     restart: unless-stopped
+
+  worker:
+    profiles: [batch]
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.worker
+      args:
+        INSTALL_LOCAL_EMBEDDINGS: ${WORKER_INSTALL_LOCAL_EMBEDDINGS:-false}
+    env_file:
+      - ../../.env
+    volumes:
+      - ../../data:/app/data
+      - ../../logs:/app/logs
+    environment:
+      CORE_DATABASE_URL: ${CORE_DATABASE_URL:-sqlite:///data/raw/marketing_intelligence.db}
+      HEALTHCHECK_MODE: worker
 
   frontend:
     build:

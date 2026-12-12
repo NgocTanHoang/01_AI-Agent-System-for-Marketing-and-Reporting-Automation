@@ -1,7 +1,5 @@
-python-dotenv
+-r requirements-core.txt
 crewai
 litellm
 pandas
-tabulate
-ddgs
 matplotlib

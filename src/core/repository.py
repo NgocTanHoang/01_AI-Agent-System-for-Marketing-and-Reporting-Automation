@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from contextlib import closing
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from src.config import DATABASE_PATH, PROCESSED_DATA_DIR, SQLITE_BUSY_TIMEOUT_MS, SQLITE_ENABLE_WAL
+from src.core.utils.string_cleaner import clean_display_text
 
 
 class DatabaseTool:
@@ -41,16 +43,27 @@ class DatabaseTool:
         "VACUUM",
         "REINDEX",
         "ANALYZE",
+        "REPLACE",
+        "EXPLAIN",
+        "SAVEPOINT",
+        "RELEASE",
+        "BEGIN",
+        "COMMIT",
+        "ROLLBACK",
     }
     BLOCKED_QUERY_PATTERNS = (
         r"\bsqlite_master\b",
         r"\bsqlite_schema\b",
         r"\bsqlite_temp_master\b",
+        r"\bsqlite_temp_schema\b",
         r"\bpragma_[a-z_]+\b",
         r"\binformation_schema\b",
         r"\bpg_[a-z_]+\b",
+        r"\bload_extension\b",
         r"/\*",
+        r"\*/",
         r"--",
+        r"\binto\s+outfile\b",
     )
     RECOMMENDED_INDEXES = (
         "CREATE INDEX IF NOT EXISTS idx_sales_campaign_id ON sales(campaign_id)",
@@ -74,7 +87,8 @@ class DatabaseTool:
     def _apply_connection_pragmas(self, conn: sqlite3.Connection, read_only: bool) -> None:
         conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
         if not read_only:
-            conn.execute("PRAGMA journal_mode = WAL")
+            if SQLITE_ENABLE_WAL:
+                conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("PRAGMA synchronous = NORMAL")
         if read_only:
             conn.execute("PRAGMA query_only = ON")
@@ -82,7 +96,7 @@ class DatabaseTool:
     def _connect(self, read_only: bool = False) -> sqlite3.Connection:
         if read_only:
             conn = sqlite3.connect(
-                f"file:{self.db_path}?mode=ro",
+                f"{self.db_path.resolve().as_uri()}?mode=ro",
                 uri=True,
                 timeout=max(SQLITE_BUSY_TIMEOUT_MS / 1000, 1),
             )
@@ -97,7 +111,10 @@ class DatabaseTool:
             return
         with self._connect() as conn:
             for statement in self.RECOMMENDED_INDEXES:
-                conn.execute(statement)
+                try:
+                    conn.execute(statement)
+                except sqlite3.OperationalError:
+                    pass
             conn.commit()
 
     def _iter_report_paths(self) -> list[Path]:
@@ -143,8 +160,11 @@ class DatabaseTool:
         if not self.database_exists():
             return ["Database file is missing."]
 
-        with self._connect(read_only=True) as conn:
-            rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        try:
+            with closing(self._connect(read_only=True)) as conn:
+                rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        except (OSError, sqlite3.Error):
+            return ["Marketing SQLite database cannot be read."]
         existing = {row["name"] for row in rows}
         missing = sorted(self.REQUIRED_TABLES - existing)
         return [f"Missing required table: {name}" for name in missing]
@@ -159,23 +179,30 @@ class DatabaseTool:
         return dict(row) if row else None
 
     def validate_dynamic_query(self, query: str) -> str:
-        normalized = query.strip()
-        upper = normalized.upper()
+        normalized = (query or "").strip()
+        if not normalized:
+            raise ValueError("Empty SQL query is not allowed.")
 
-        if not upper.startswith("SELECT"):
-            raise ValueError("Only SELECT statements are allowed for dynamic SQL execution.")
-
-        if any(re.search(rf"\b{word}\b", upper) for word in self.DESTRUCTIVE_KEYWORDS):
-            raise ValueError("Dynamic SQL contains a blocked keyword.")
-
-        if any(re.search(pattern, upper, flags=re.IGNORECASE) for pattern in self.BLOCKED_QUERY_PATTERNS):
+        if any(re.search(pattern, normalized, flags=re.IGNORECASE) for pattern in self.BLOCKED_QUERY_PATTERNS):
             raise ValueError("Dynamic SQL attempted to access a blocked system object or comment syntax.")
 
-        if ";" in normalized:
-            if normalized.rstrip().count(";") > 1 or not normalized.rstrip().endswith(";"):
+        stripped = re.sub(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"", "''", normalized)
+        stripped_upper = stripped.upper()
+
+        if not stripped_upper.lstrip().startswith("SELECT"):
+            raise ValueError("Only SELECT statements are allowed for dynamic SQL execution.")
+
+        if any(re.search(rf"\b{word}\b", stripped_upper) for word in self.DESTRUCTIVE_KEYWORDS):
+            raise ValueError("Dynamic SQL contains a blocked keyword.")
+
+        if any(re.search(pattern, stripped_upper, flags=re.IGNORECASE) for pattern in self.BLOCKED_QUERY_PATTERNS):
+            raise ValueError("Dynamic SQL attempted to access a blocked system object or comment syntax.")
+
+        if ";" in stripped:
+            if stripped.rstrip().count(";") > 1 or not stripped.rstrip().endswith(";"):
                 raise ValueError("Only one SQL statement is allowed.")
 
-        if "LIMIT" not in upper:
+        if not re.search(r"\bLIMIT\s+\d+\b", stripped_upper):
             normalized = normalized.rstrip().rstrip(";") + " LIMIT 50"
 
         return normalized
@@ -196,15 +223,15 @@ class DatabaseTool:
     def storage_status(self) -> dict[str, Any]:
         journal_mode = "unknown"
         try:
-            with self._connect() as conn:
+            with closing(self._connect(read_only=True)) as conn:
                 row = conn.execute("PRAGMA journal_mode").fetchone()
                 journal_mode = str(row[0]) if row is not None else "unknown"
-        except Exception:
+        except (OSError, sqlite3.Error):
             journal_mode = "unknown"
 
         return {
             "read_only": True,
-            "wal_active": journal_mode.lower() == "wal" or SQLITE_ENABLE_WAL,
+            "wal_active": journal_mode.lower() == "wal",
             "journal_mode": journal_mode,
             "busy_timeout_ms": SQLITE_BUSY_TIMEOUT_MS,
         }
@@ -276,7 +303,12 @@ class DatabaseTool:
             if not logs_path.exists():
                 continue
             try:
-                return json.loads(logs_path.read_text(encoding="utf-8"))
+                records = json.loads(logs_path.read_text(encoding="utf-8"))
+                if isinstance(records, list):
+                    return [
+                        {**record, "message": clean_display_text(str(record.get("message") or ""))}
+                        for record in records if isinstance(record, dict)
+                    ]
             except (OSError, json.JSONDecodeError):
                 continue
         return []

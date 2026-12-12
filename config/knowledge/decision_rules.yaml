@@ -1,0 +1,68 @@
+items:
+  - knowledge_id: rule.missing_click_metrics_abstention
+    name: Missing Click & Cost Telemetry Abstention Rule
+    knowledge_type: DECISION_RULE
+    domain: marketing_analytics_measurement
+    category: data_integrity_guardrail
+    description: Prevent estimation or fabrication of CTR, CPC, CPM, AOV, or verified ROI when required source columns are absent.
+    definition: If a query requests CTR, CPC, CPM, AOV, COGS-based Profit/ROI, or CLV against the current schema, explicitly mark those metrics as UNSUPPORTED/missing.
+    applicability:
+      - All analytical and reporting agents
+    prerequisites:
+      - MetricsRegistry DataAvailabilityStatus check
+    limitations:
+      - Context-dependent rule scoped to schemas lacking click/impression/order/COGS telemetry.
+    source: Internal Engineering & Data Integrity Policy
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: CONTEXT_DEPENDENT_DECISION_RULE
+    verification_status: verified
+    condition: Requested metric has DataAvailabilityStatus == UNSUPPORTED in MetricsRegistry
+    required_evidence:
+      - Schema inspection confirming missing source columns
+    interpretation: Numeric estimation without click, impression, order_id, or COGS telemetry would produce fabricated KPIs.
+    recommended_action: State explicitly that the metric is unavailable in the current schema and offer only clearly qualified supported/proxy alternatives.
+    scope: All reporting and SQL-backed analytical workflows.
+    exceptions:
+      - External web-sourced metrics clearly cited with external source and date.
+    confidence_requirements: Deterministic schema check (100% required).
+
+  - knowledge_id: rule.budget_reallocation_caution
+    name: Proxy-Based Budget Reallocation Caution Rule
+    knowledge_type: DECISION_RULE
+    domain: advertising_promotion
+    category: budget_optimization
+    description: Require incremental testing and inventory verification before large budget shifts when efficiency relies on budget proxies.
+    definition: Because ROAS and budget_per_conversion rely on planned/synthetic budget and single-touch attribution without COGS, recommend phased shifts rather than all-in reallocation.
+    applicability:
+      - Campaign budget reallocation recommendations
+    prerequisites:
+      - Campaign-level budget, conversions, and attributed revenue proxies
+    limitations:
+      - Context-dependent heuristic assuming diminishing marginal returns and unmeasured gross margins.
+    source: Internal Decision Policy
+    source_url: null
+    author_or_organization: Domain Intelligence Layer
+    publication_date: "2026"
+    last_verified_at: "2026-12-03"
+    version: "1.0.0"
+    language: en
+    reliability_level: INTERNAL_OPERATIONAL
+    source_tier: INTERNAL_PROJECT_DATA
+    origin_category: CONTEXT_DEPENDENT_DECISION_RULE
+    verification_status: verified
+    condition: Campaign efficiency metrics have DataAvailabilityStatus == PARTIALLY_SUPPORTED
+    required_evidence:
+      - Campaign attributed revenue, budget, and conversion counts
+    interpretation: High revenue-to-budget ratio suggests directional pull, but true marginal ROI and net margin remain unverified without COGS and incrementality tests.
+    recommended_action: Propose incremental 10-20% test shifts with inventory and CPA-proxy guardrails, explicitly noting proxy limitations.
+    scope: Campaign Strategy & Product Strategy recommendations.
+    exceptions:
+      - None in current schema.
+    confidence_requirements: Medium confidence maximum until COGS and incrementality data are added.
