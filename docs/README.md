@@ -1,0 +1,48 @@
+# Documentation
+
+[Project overview](../README.md) · [Contributing](../CONTRIBUTING.md) · [Security](../SECURITY.md) · [Infrastructure](../infra/README.md)
+
+- [Workflows, feature matrix and database schemas](ARCHITECTURE.md)
+- [Using the workspace and managing knowledge](USER_GUIDE.md)
+- [Setup, extension, testing and operations](DEVELOPER_AND_DEPLOYMENT_GUIDE.md)
+- [Data quality and deployment boundaries](KNOWN_LIMITATIONS.md)
+- [Offline RAG results](RAG_EVALUATION.md)
+
+## Historical records and earlier entry points
+
+These files reflect their original milestones. Use the guides above for the current runtime, evaluation results and commands.
+
+- [Data Recalibration Report](DATA_RECALIBRATION_REPORT.md)
+- [Data Sanity Audit](DATA_SANITY_AUDIT.md)
+- [Deployment Guide](DEPLOYMENT_GUIDE.md)
+- [Developer Guide](DEVELOPER_GUIDE.md)
+- [Final Acceptance Report](FINAL_ACCEPTANCE_REPORT.md)
+- [Final Architecture](FINAL_ARCHITECTURE.md)
+- [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md)
+- [Marketing Knowledge Specification](MARKETING_KNOWLEDGE_SPECIFICATION.md)
+- [Phase 1 Closure Audit](PHASE_1_CLOSURE_AUDIT.md)
+- [Phase 2 Milestone 0 Report](PHASE_2_MILESTONE_0_REPORT.md)
+- [Phase 2 Milestone 1 Report](PHASE_2_MILESTONE_1_REPORT.md)
+- [Phase 2 Milestone 2 Implementation Plan](PHASE_2_MILESTONE_2_IMPLEMENTATION_PLAN.md)
+- [Phase 2 Milestone 2 Report](PHASE_2_MILESTONE_2_REPORT.md)
+- [Phase 2 Milestone 3 Closure Audit](PHASE_2_MILESTONE_3_CLOSURE_AUDIT.md)
+- [Phase 2 Milestone 3 Closure Audit V2](PHASE_2_MILESTONE_3_CLOSURE_AUDIT_V2.md)
+- [Phase 2 Milestone 3 Closure Audit V3](PHASE_2_MILESTONE_3_CLOSURE_AUDIT_V3.md)
+- [Phase 2 Milestone 3 Implementation Plan](PHASE_2_MILESTONE_3_IMPLEMENTATION_PLAN.md)
+- [Phase 2 Milestone 3 Remediation Plan](PHASE_2_MILESTONE_3_REMEDIATION_PLAN.md)
+- [Phase 2 Milestone 3 Remediation Report](PHASE_2_MILESTONE_3_REMEDIATION_REPORT.md)
+- [Phase 2 Milestone 3 Remediation V2 Report](PHASE_2_MILESTONE_3_REMEDIATION_V2_REPORT.md)
+- [Phase 2 Milestone 3 Remediation V2 Test Report](PHASE_2_MILESTONE_3_REMEDIATION_V2_TEST_REPORT.md)
+- [Phase 2 Milestone 3 Report](PHASE_2_MILESTONE_3_REPORT.md)
+- [Phase 2 Milestone 3 Test Report](PHASE_2_MILESTONE_3_TEST_REPORT.md)
+- [Phase 2 Milestone 4 Baseline Report](PHASE_2_MILESTONE_4_BASELINE_REPORT.md)
+- [Phase 2 Milestone 4 Design And Plan](PHASE_2_MILESTONE_4_DESIGN_AND_PLAN.md)
+- [Phase 2 Milestone 4 Report](PHASE_2_MILESTONE_4_REPORT.md)
+- [Phase 2 Technical Design](PHASE_2_TECHNICAL_DESIGN.md)
+- [Phase 2 Test Strategy](PHASE_2_TEST_STRATEGY.md)
+- [Phase 3 Milestone 6 Integration Design](PHASE_3_MILESTONE_6_INTEGRATION_DESIGN.md)
+- [Phase 3 Milestone 6 Report](PHASE_3_MILESTONE_6_REPORT.md)
+- [Phase 3 Milestone 7 8 Report](PHASE_3_MILESTONE_7_8_REPORT.md)
+- [Phase 4 Milestone 9 Report](PHASE_4_MILESTONE_9_REPORT.md)
+- [Technical Design](TECHNICAL_DESIGN.md)
+- [Test Strategy](TEST_STRATEGY.md)

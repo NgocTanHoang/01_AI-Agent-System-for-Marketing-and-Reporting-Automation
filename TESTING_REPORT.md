@@ -1,4 +1,4 @@
-# Testing & Validation Report — AI Marketing Intelligence System
+# Testing & Validation Report — AI Marketing Intelligence Platform
 
 **Validation Date:** 2026-12-03  
 **Mode:** Local Environment (`venv\`, `frontend\node_modules\`), `ENABLE_MOCK_LLM=true`, `DDGS_ENABLED=false`  
@@ -54,7 +54,7 @@ Post-cleanup validation (`compileall` exit code `0`, `pytest` **70 passed**, `es
 | **BUG-08** | Metrics null/NaN/zero-spend crashes | `src/core/metrics.py`, `src/core/fallbacks/analyst_fallback.py` | Unchecked `None`/`NaN`/`Inf` in rows and `f"{metrics['ROAS']:.2f}x"` crashed when `ROAS` was `None`. | Medium | Added `_safe_float`/`_safe_int`, positive-only `max_roi` normalization, and safe `N/A` formatting in `analyst_fallback.py`. | PASS |
 | **BUG-09** | UTF-8 mojibake in tools & signal check | `src/tools.py`, `main.py` | Corrupted Vietnamese strings in `src/tools.py` and mojibake check in `main.py` `_ensure_signal_updates()`. | Low/Med | Restored proper UTF-8 strings in `src/tools.py` and checked `"✔"` / `"✅"` alongside legacy `"âœ“"` in `main.py`. | PASS |
 | **BUG-10** | Frontend ESLint errors & SSE error recovery | `frontend/src/App.jsx`, `frontend/src/main.jsx`, `app.py` | 5 ESLint errors (`no-unused-vars`, `set-state-in-effect`, `only-export-components`); missing `run_id` filter on `/api/stream/pipeline-status` and missing `JSON.parse`/`onerror` recovery. | Medium | Fixed all 5 ESLint errors, extracted `RootRouter.jsx`, added `run_id` filter on SSE endpoint, and added safe `JSON.parse` + polling recovery. | PASS |
-| **BUG-11** | Hardcoded agent index & README drift | `frontend/src/pages/Overview.jsx`, `README.md` | `Overview.jsx` indexed `agent_status[4]` (empty in Fast-Track); `README.md` referenced `src/obsidian/` and `ObsidianPipelineService`. | Low | Switched `Overview.jsx` to lookup by agent name; updated `README.md` to `src/core/`, `CorePipelineService`, and `agent_traces/`. | PASS |
+| **BUG-11** | Hardcoded agent index & README drift | `frontend/src/pages/Overview.jsx`, `README.md` | `Overview.jsx` indexed `agent_status[4]` (empty in Fast-Track); `README.md` referenced a retired package and pipeline class. | Low | Switched `Overview.jsx` to lookup by agent name; updated `README.md` to `src/core/`, `CorePipelineService`, and `agent_traces/`. | PASS |
 
 ---
 

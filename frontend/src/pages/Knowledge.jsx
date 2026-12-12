@@ -238,7 +238,7 @@ export default function Knowledge() {
         <div>
           <h2 className="text-2xl font-semibold tracking-tight text-ink-primary">Kho tri thức & Vòng đời tài liệu</h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            Quản lý tri thức doanh nghiệp, kiểm duyệt trạng thái DRAFT → VERIFIED → PUBLISHED và đồng bộ Dense/BM25.
+            Quản lý tri thức doanh nghiệp, kiểm duyệt trạng thái DRAFT → PENDING_REVIEW → VERIFIED → PUBLISHED và đồng bộ Dense/BM25.
           </p>
         </div>
 

@@ -1,109 +1,85 @@
-# Hướng dẫn phát triển và triển khai
+# Development and deployment
 
-## Cấu trúc mã nguồn
+## Local development
 
-| Đường dẫn | Trách nhiệm |
+Use a clean checkout and the [quick start](../README.md#quick-start) for the single-server app. Activate the Python environment in each shell. To work on the UI, run `python -m uvicorn app:app --reload --host 127.0.0.1 --port 8000` and `npm --prefix frontend run dev` in separate terminals. [Vite](../frontend/vite.config.js) proxies `/api` to port 8000. The [production fetch client](../frontend/src/api/api.js) uses same-origin paths.
+
+| Change area | Start here |
 |---|---|
-| [app.py](../app.py), [main.py](../main.py) | HTTP/SPA, điều phối web và batch CLI |
-| [src/api/](../src/api/) | Run history, settings, quản trị tri thức và kiểm soát request |
-| [src/core/](../src/core/) | Pipeline, agent, repository, KPI, report, tool registry, prompt và gateway LLM |
-| [src/rag/](../src/rag/) | Parser, ingestion, lifecycle, retrieval, grounding, đánh giá và sao lưu |
-| [config/](../config/) | Tham số pipeline, prompt và tri thức marketing |
-| [frontend/](../frontend/) | SPA, REST client, SSE và kiểm tra trình duyệt |
-| [tests/](../tests/), [benchmarks/](../benchmarks/) | Hồi quy backend, tích hợp và benchmark offline |
-| [infra/](../infra/), [Makefile](../Makefile) | Docker, Nginx, readiness và lệnh vận hành |
+| Web API, validation, readiness, streaming | [app.py](../app.py), [src/api](../src/api/), [request contracts](../src/core/schemas.py) |
+| Batch run | [main.py](../main.py) → [CorePipelineService](../src/core/pipeline.py) |
+| SQL and KPIs | [repository](../src/core/repository.py), [sales scope](../src/core/sql_scope.py), [metrics](../src/core/metrics.py) |
+| Agent orchestration | [agents](../src/core/agents.py), [tools](../src/core/tool_registry.py), [gateway](../src/core/llm/gateway.py), [fallbacks](../src/core/fallbacks/) |
+| Evidence and indexing | [runtime adapter](../src/rag/runtime_adapter.py), [service](../src/rag/service.py), [lifecycle](../src/rag/lifecycle.py), [sync](../src/rag/index_sync.py) |
+| Pages and navigation | [RootRouter](../frontend/src/RootRouter.jsx), [workspace](../frontend/src/App.jsx), [layout](../frontend/src/layout/Layout.jsx), [pages](../frontend/src/pages/) |
 
-Yêu cầu cài đặt nằm ở `requirements-core.txt` cho lõi, `requirements-web.txt` cho API, `requirements-worker.txt` cho batch và `requirements-dev.txt` cho kiểm thử. `requirements.txt` nạp cả web lẫn worker. Cài bằng Python 3.11 và dùng Node.js 20.19+ hoặc 22.12+ cho frontend. [Chạy nhanh](../README.md#chạy-nhanh-trên-windows)
+## Configuration
 
-## Cấu hình môi trường
+[src/config.py](../src/config.py) loads `.env` and then `.env.local` with dotenv's default non-overwriting behavior. Process variables take priority, followed by values already set in `.env`. Start in the repository root. Use [.env.example](../.env.example) as a template and keep secrets out of Git.
 
-Dùng [.env.example](../.env.example) làm mẫu. Biến tiến trình có ưu tiên, sau đó loader đọc `.env` rồi `.env.local` để điền các giá trị còn thiếu. Giữ khóa ngoài Git.
-
-| Biến | Tác dụng |
+| Variables | Effect |
 |---|---|
-| `CORE_DATABASE_URL` | Đường dẫn SQLite nghiệp vụ, nhận dạng path hoặc `sqlite:///…`. Khi bỏ trống, mặc định là `DATA_DIR/raw/marketing_intelligence.db`. Nếu đổi `DATA_DIR` để cô lập, đặt lại đường dẫn này nếu tệp env có giá trị ghim. |
-| `DATA_DIR`, `LOGS_DIR` | Đường dẫn dữ liệu và nhật ký. Đường dẫn tương đối tính từ thư mục project. |
-| `ENABLE_MOCK_LLM`, `DDGS_ENABLED` | Mock cho model và tìm kiếm web là hai công tắc độc lập. |
-| `NVIDIA_NIM_API_KEY` / `NVIDIA_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY` | Khóa cho provider tương ứng. Chuỗi lấy mục tiêu qua `LLM_PROVIDER_CHAIN` nếu đặt, hoặc thứ tự tích hợp sẵn theo loại tác vụ. Các biến model, base URL, RPM và timeout được giải quyết trong gateway/routing. |
-| `RAG_V2_ENABLED` | Ghi đè mặc định `retrieval.rag_v2_enabled` trong `config/pipeline.json`. Một chỉnh sửa qua Settings có hiệu lực cao nhất trong tiến trình hiện tại. `retrieval_mode` và `final_top_k` chi phối truy xuất v2. |
-| `CORS_ALLOW_ORIGINS`, `RATE_LIMIT_ENABLED` | Danh sách origin phân tách bằng dấu phẩy và công tắc giới hạn yêu cầu. |
-| `SERVE_FRONTEND_DIST`, `REQUIRE_FRONTEND_DIST` | Bật phục vụ build qua FastAPI và yêu cầu `frontend/dist/index.html` trong readiness. Compose dùng Nginx nên backend không cần build cục bộ. |
-| `ENABLE_VECTOR_HEALTHCHECK`, `HEALTHCHECK_URL` | Bật kiểm tra metadata Chroma đối với v1. Readiness kiểm các thành phần v2 khi bật v2. Probe web mặc định trỏ tới `/api/ready`. |
-| `VITE_API_BASE_URL` | URL API tùy chọn khi phát triển. Bản build dùng URL cùng origin và Compose proxy `/api/` qua Nginx. |
+| `DATA_DIR`, `CORE_DATABASE_URL`, `LOGS_DIR` | Default runtime root, explicit marketing SQLite path and log directory. A configured DB path overrides the default under `DATA_DIR`. Set both data variables when isolating a run. |
+| `SQLITE_BUSY_TIMEOUT_MS`, `SQLITE_ENABLE_WAL` | [Repository connection settings](../src/core/repository.py). |
+| `ENABLE_MOCK_LLM`, `DDGS_ENABLED` | Separate [model](../src/core/llm/gateway.py) and [web search](../src/core/search.py) controls. Use true and false respectively for local testing. |
+| `LLM_PROVIDER_CHAIN`, `LLM_MAX_TOKENS`, `LLM_TIMEOUT_SECONDS`, `LLM_TTFT_TIMEOUT_SECONDS` | [Provider order](../src/core/llm/routing.py) and gateway budgets. An explicit chain can include `nvidia`, `groq`, `cerebras`, `openrouter` or `openrouter_secondary`. Configure model IDs for the chosen provider. |
+| `NVIDIA_API_KEY` or `NVIDIA_NIM_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `OPENROUTER_API_KEY` | Server-only credentials. An explicit chain takes precedence when it produces targets. Verify provider and model access before enabling live mode. |
+| `RAG_V2_ENABLED` | Enables v2 query routing. [pipeline.json](../config/pipeline.json) sets `embedding_backend`, `embedding_model` and `embedding_allow_download`. Hash is the offline default. |
+| `CORS_ALLOW_ORIGINS`, `ALLOWED_ORIGINS`, `RATE_LIMIT_ENABLED` | [Middleware](../app.py) prefers the first origin list. Limit access to trusted origins and keep rate limits enabled. |
+| `SERVE_FRONTEND_DIST`, `REQUIRE_FRONTEND_DIST`, `ENABLE_VECTOR_HEALTHCHECK` | Serve the SPA from FastAPI, require the build for readiness, or request extra vector checks. |
+| `VITE_API_BASE_URL`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | Optional development API origin and optional browser executable for the workspace tests and screenshot tool. |
 
-[Loader](../src/config.py) · [Provider routing](../src/core/llm/routing.py) · [HTTP client](../frontend/src/api/api.js)
+To run an isolated mock demo with the sample knowledge, use a fresh shell with the virtual environment active. The following POSIX example sets **both** data paths. In PowerShell use `$env:NAME = "value"`.
 
-## Phát triển và mở rộng
-
-- Khi phát triển, chạy `python -m uvicorn app:app --reload --host 127.0.0.1 --port 8000` tại gốc. Chạy `npm run dev` trong `frontend/`. Vite chuyển tiếp `/api` tới cổng 8000.
-- Để thêm metric, khai báo ID, grain, trường đầu vào và trạng thái hỗ trợ trong `config/knowledge/metrics.yaml`. Đăng ký công thức và cập nhật `MetricsTool`, hợp đồng dashboard và test với giá trị biết trước nếu metric cần tính. Kiểm các ca null, mẫu số 0 và thiếu trường.
-- Để thêm framework, khai báo taxonomy, trường tiên quyết, điều kiện áp dụng và quy tắc bỏ qua trong `config/knowledge/`. Kiểm prompt context ở cả câu hỏi chiến lược và tra cứu nhanh.
-- Để sửa prompt, cập nhật `prompt_id`, phiên bản và biến được render trong `config/prompts/` cùng điểm gọi tương ứng. Xác thực đầu ra qua schema và test cả JSON hợp lệ, lỗi và fallback. [Registry tri thức](../src/core/knowledge/registry.py) · [Registry prompt](../src/core/prompts/registry.py)
-
-## Xác nhận và benchmark
-
-```powershell
-.\venv\Scripts\python.exe -m compileall -q app.py main.py src tests
-.\venv\Scripts\python.exe -m pytest -q
-Push-Location frontend
-npm run lint
-npm run build
-npx playwright install chromium
-npm run test:workspace
-Pop-Location
+```bash
+demo=$(mktemp -d)
+export DATA_DIR="$demo/data" LOGS_DIR="$demo/logs"
+export CORE_DATABASE_URL="$DATA_DIR/raw/marketing_intelligence.db"
+export ENABLE_MOCK_LLM=true DDGS_ENABLED=false RAG_V2_ENABLED=true
+python scripts/load_demo_data.py --if-missing
+python -m src.rag.bootstrap --source-dir data/raw/marketing_content --output-dir "$DATA_DIR"
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Pytest chuyển dữ liệu mặc định sang thư mục tạm trước khi import app. Fixture ghi DB sử dụng `tmp_path`. Kiểm tra trình duyệt dùng fixture API và bản build thực. Nếu đã cài trình duyệt Chromium tương thích, có thể đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` thay cho bước tải trình duyệt. [Cô lập pytest](../tests/conftest.py) · [Kiểm tra trình duyệt](../frontend/tests/workspace.test.mjs)
+[Bootstrap](../src/rag/bootstrap.py) processes TXT and Markdown files, publishes them and rebuilds indexes. Use only approved inputs. For manual review use the [upload workflow](USER_GUIDE.md#review-a-document). To use `sentence_transformer`, provide the configured model in the local cache or explicitly permit download, then rebuild the matching index. Check the returned backend and collection. Hash fallback cannot query a semantic collection.
 
-Khi chạy benchmark thủ công, dùng một shell riêng và chỉ định dữ liệu cùng đường dẫn báo cáo tạm. Runner hiệu năng dùng Mock Mode, còn runner retrieval mặc định dùng corpus đóng băng và embedding hash offline.
+Check `GET /api/health` for mode and `GET /api/ready` for storage and build readiness. A degraded hybrid setup may have only one available index. Inspect `GET /api/knowledge/status` before interpreting a query. For a one-off job, initialize a separate data directory and run `python main.py` without a concurrent API writer.
 
-```powershell
-$benchDir = Join-Path ([System.IO.Path]::GetTempPath()) ("marketing-bench-" + [guid]::NewGuid().ToString("N"))
-$env:DATA_DIR = Join-Path $benchDir "data"
-$env:LOGS_DIR = Join-Path $benchDir "logs"
-$env:CORE_DATABASE_URL = Join-Path $env:DATA_DIR "raw/marketing_intelligence.db"
-$env:ENABLE_MOCK_LLM = "true"
-$env:DDGS_ENABLED = "false"
-$env:HF_HUB_OFFLINE = "1"
-$env:TRANSFORMERS_OFFLINE = "1"
-.\venv\Scripts\python.exe benchmarks/performance/run_baseline.py --output (Join-Path $benchDir "perf.json")
-.\venv\Scripts\python.exe -m src.rag.evaluation --output-json (Join-Path $benchDir "rag.json") --output-md (Join-Path $benchDir "rag.md")
+## Extend a metric or prompt
+
+1. Establish the underlying grain, units, denominator, missing fields and refusal behavior. Add a unique `knowledge_id` under `items` in [metrics.yaml](../config/knowledge/metrics.yaml). Connect relevant [formulas](../config/knowledge/formulas.yaml), [concepts](../config/knowledge/concepts.yaml), [decision rules](../config/knowledge/decision_rules.yaml) or [frameworks](../config/knowledge/frameworks.yaml). Check the [Pydantic schemas](../src/core/knowledge/schemas.py).
+2. Map the ID in [MetricsTool](../src/core/metrics.py) using `_METRIC_KEY_MAP` or `_UNAVAILABLE_KEY_MAP` and implement deterministic arithmetic in `compute`. Handle empty inputs and zero denominators. Update [dashboard cards](../src/core/utils/dashboard_builder.py), [reports](../src/core/reporting.py) and the [abstention policy](../src/rag/abstention.py) as applicable. Add scoped and unsupported cases to [metric tests](../tests/test_metrics_comprehensive.py).
+3. For a prompt, edit [agents.yaml](../config/prompts/agents.yaml) or [router.yaml](../config/prompts/router.yaml). Keep IDs unique and bump `version`. [PromptRegistry](../src/core/prompts/registry.py) validates YAML and formats the user template with named variables. Supply every variable at the call site. Update [output schemas](../src/core/schemas_agents.py) and fallbacks together. Exercise [prompt](../tests/unit/test_prompt_registry.py) and [structured output](../tests/unit/test_structured_output.py) tests.
+
+## Test and reproduce the benchmark
+
+Use mock mode and disable web search. [Test setup](../tests/conftest.py) selects temporary writable paths before application imports. Install [development dependencies](../requirements-dev.txt) and a Playwright browser as described in [CONTRIBUTING](../CONTRIBUTING.md).
+
+```bash
+python -m compileall -q app.py main.py src tests
+python -m pytest -q
+npm --prefix frontend run lint
+npm --prefix frontend run build
+npm --prefix frontend run test:workspace
+npm --prefix frontend run capture:docs
+out=$(mktemp -d)
+python -m src.rag.evaluation --embedding-backend hash --output-json "$out/results.json" --output-md "$out/results.md"
 ```
 
-Benchmark hiệu năng xác nhận nhánh hybrid đầy đủ hoàn tất đúng sáu agent. So sánh số đo trong cùng thiết lập và tách số đo Mock với độ trễ provider thật. [Runner hiệu năng](../benchmarks/performance/run_baseline.py) · [Runner RAG](../src/rag/evaluation.py)
+[Capture](../scripts/capture_docs.py) starts a loopback API in a temporary directory with seeded sales and two mock documents. [Playwright](../frontend/scripts/capture_docs_assets.mjs) starts a full SQL run, waits for completion and captures four 1440×900 PNGs. Review them before committing. [Evaluation](../src/rag/evaluation.py) uses temporary indexes. Specify both report paths because the CLI defaults point to tracked baseline files. Compare the same track, backend and [dataset](../benchmarks/rag/dataset.json) against the [latest measurement](RAG_EVALUATION.md).
 
-## Vận hành
+## Backup and restore
 
-### Chuẩn bị RAG v2
+Stop writers first. Use a fresh backup directory outside the source tree. The [reliability CLI](../src/rag/reliability.py) uses SQLite backup, copies files and writes a SHA-256 manifest. Missing inputs are skipped. Confirm the manifest contains every expected entry.
 
-Đặt đúng `DATA_DIR` rồi chạy `python -m src.rag.bootstrap --dry-run` để xem phạm vi. Chạy lại bỏ `--dry-run` khi muốn nạp tài liệu mẫu vào collection v2. Có thể dùng `--source-dir` và `--output-dir` để thử trên một kho riêng. Trên giao diện, upload và xuất bản tài liệu, kiểm tra đồng bộ rồi bật RAG v2. Khi cấu hình sẵn `RAG_V2_ENABLED=true`, hãy chuẩn bị kho trước khi health probe kiểm readiness. [Bootstrap](../src/rag/bootstrap.py)
-
-Trong `config/pipeline.json`, đặt `retrieval.embedding_backend` thành `hash` hoặc `sentence_transformer`. `embedding_model` nhận đường dẫn model cục bộ hoặc ID model. Mặc định chỉ nạp từ cache. Dùng `embedding_allow_download: true` khi môi trường cho phép tải model. Khởi động lại backend sau khi thay đổi các giá trị hoặc chuẩn bị cache.
-
-Semantic dùng collection riêng theo model để giữ đúng không gian vector. Sau khi chọn model, chạy bootstrap hoặc **Re-index** để xây collection semantic từ nguồn đã xuất bản. Khi thiếu model hoặc thư viện, backend dùng collection hash hiện có nếu đã được lập chỉ mục. Có thể xem backend embedding hiệu lực trong retrieval trace. [Cấu hình pipeline](../config/pipeline.json) · [Chọn dense index](../src/rag/dense_retriever.py)
-
-### Kiểm tra, sao lưu và khôi phục
-
-- `/api/health` cho chẩn đoán. `/api/ready` trả 503 khi các phần bắt buộc chưa sẵn sàng. Có thể gọi `python infra/healthcheck.py --mode web`. Dùng log backend và trace JSONL để theo lượt chạy. Lỗi provider và lỗi chỉ mục cần được kiểm tra riêng.
-- Ngừng các lượt ghi trước khi sao lưu đồng nhất nhiều kho. CLI sao lưu SQLite, BM25 và tùy chọn Chroma kèm checksum. Lưu thêm raw corpus, report/trace và cấu hình theo chính sách vận hành vì chúng nằm ngoài tập nguồn mặc định của CLI. Bảo vệ khóa bằng hệ thống lưu bí mật riêng.
-- Khôi phục thử vào thư mục rỗng và kiểm tra kết quả trước khi chuyển dữ liệu đang dùng. Ví dụ dưới đây dùng cách đặt đường dẫn mặc định của CLI. Nếu dùng DB tùy chỉnh ngoài layout, cần sao lưu tệp đó theo cấu hình thực tế.
-
-```text
-python -m src.rag.reliability backup --data-dir data --backup-dir <backup-dir> --include-chroma
-python -m src.rag.reliability restore --backup-dir <backup-dir> --data-dir <empty-restore-dir>
-python -m src.rag.reliability verify --data-dir <empty-restore-dir>
+```bash
+python -m src.rag.reliability backup --data-dir data --backup-dir ../marketing-snapshot --include-chroma
+python -m src.rag.reliability restore --backup-dir ../marketing-snapshot --data-dir ../marketing-restored
+python -m src.rag.reliability verify --data-dir ../marketing-restored
 ```
 
-[Sao lưu và kiểm tra](../src/rag/reliability.py) · [Healthcheck](../infra/healthcheck.py)
+Restore only to an empty destination. Restore checks hashes first and can replace the target Chroma directory. Verify checks SQLite integrity and basic BM25 structure when present. Check the returned entries, index drift and a known query before switching over. Back up raw documents and `processed/` separately. Never run `init_db` or `load_demo_data.py --force` against an existing operational database. [Initialization](../src/init_db.py) deletes an existing target.
 
-### Docker Compose
+## Docker Compose
 
-Từ thư mục gốc, chuẩn bị `.env` và thư mục `data/` cùng `logs/` có quyền ghi cho user trong container. Compose gắn hai thư mục đó trực tiếp vào backend và worker, để SQLite, chỉ mục, lifecycle, báo cáo, state và log còn sau khi tạo lại container. Chạy một worker batch trên dữ liệu đã khởi tạo. Tránh chạy batch và web cùng ghi vào bộ state/artifact dùng chung.
-
-```sh
-docker compose -f infra/docker/docker-compose.yml config --quiet
-docker compose -f infra/docker/docker-compose.yml up -d --build backend frontend
-docker compose -f infra/docker/docker-compose.yml --profile batch run --rm worker
-```
-
-Nginx phục vụ SPA cổng 80. Backend có cổng 8000 và được Nginx gọi qua tên service `backend`. Makefile cung cấp `run`, `run-dev`, `run-prod` và `run-worker`. Trước khi mở cho người dùng thật, giới hạn cổng công khai và đặt xác thực, TLS, phân quyền ở lớp triển khai phù hợp. Ba cấu hình Compose đã qua `config`. Lần xác nhận này chưa chạy container vì Docker Engine không hoạt động. [Compose](../infra/docker/docker-compose.yml) · [Nginx](../infra/docker/nginx.conf) · [Giới hạn](KNOWN_LIMITATIONS.md)
+Use the [Compose instructions](../infra/README.md) in a dedicated checkout with an ignored `.env`. The stack mounts host `data/` and `logs/` and exposes host ports 80 and 8000. Restrict network access before starting it. The production override adjusts environment and restart behavior. Provide TLS, access control, off-host backups, monitoring and restore tests separately. See [known limitations](KNOWN_LIMITATIONS.md).

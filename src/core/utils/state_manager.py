@@ -27,10 +27,7 @@ class PipelineStateManager:
         self.state = PipelineState()
         self.agent_logs: list[AgentLogEntry] = []
         self.state_file = self.repository.processed_dir / "pipeline_state.json"
-        self.legacy_state_files = [
-            self.repository.processed_dir / "core_pipeline_state.json",
-            self.repository.processed_dir / "obsidian_pipeline_state.json",
-        ]
+        self.legacy_state_file = self.repository.processed_dir / "core_pipeline_state.json"
         self.restore_state()
 
     def path_in_processed_dir(self, path_value: str | None) -> bool:
@@ -88,8 +85,8 @@ class PipelineStateManager:
         self.restore_latest_persisted_run()
 
     def restore_state(self) -> None:
-        state_path = self.state_file if self.state_file.exists() else next((path for path in self.legacy_state_files if path.exists()), None)
-        if state_path is None:
+        state_path = self.state_file if self.state_file.exists() else self.legacy_state_file
+        if not state_path.exists():
             self.restore_latest_persisted_run()
             return
         try:

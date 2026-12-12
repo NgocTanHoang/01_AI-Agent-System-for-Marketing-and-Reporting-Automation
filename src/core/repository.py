@@ -5,7 +5,7 @@ import re
 import sqlite3
 from contextlib import closing
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +15,8 @@ from src.core.utils.string_cleaner import clean_display_text
 
 class DatabaseTool:
     REPORT_FILE_PREFIX = "report_"
-    LEGACY_REPORT_FILE_PREFIXES = (
-        "AI_Marketing_Intelligence_Report_",
-        "Obsidian_Intelligence_Report_",
-    )
+    LEGACY_REPORT_FILE_PREFIXES = ("AI_Marketing_Intelligence_Report_",)
     RUNS_DIRNAME = "agent_traces"
-    LEGACY_RUNS_DIRNAME = "obsidian_runs"
     REQUIRED_TABLES = {
         "sales",
         "marketing_campaigns",
@@ -80,7 +76,6 @@ class DatabaseTool:
         self.db_path = Path(db_path or DATABASE_PATH)
         self.processed_dir = Path(processed_dir or PROCESSED_DATA_DIR)
         self.runs_dir = self.processed_dir / self.RUNS_DIRNAME
-        self.legacy_runs_dir = self.processed_dir / self.LEGACY_RUNS_DIRNAME
         self.runs_dir.mkdir(parents=True, exist_ok=True)
         self._ensure_indexes()
 
@@ -125,23 +120,8 @@ class DatabaseTool:
             report_paths.update(self.processed_dir.glob(f"{prefix}*.md"))
         return sorted(report_paths, key=lambda item: item.stat().st_mtime, reverse=True)
 
-    def _candidate_dashboard_paths(self, run_id: str) -> list[Path]:
-        return [
-            self.runs_dir / f"{run_id}_dashboard.json",
-            self.legacy_runs_dir / f"{run_id}_dashboard.json",
-        ]
-
-    def _candidate_log_paths(self, run_id: str) -> list[Path]:
-        return [
-            self.runs_dir / f"{run_id}_agent_logs.json",
-            self.legacy_runs_dir / f"{run_id}_agent_logs.json",
-        ]
-
     def _iter_dashboard_files(self) -> list[Path]:
-        files = {
-            *self.runs_dir.glob("*_dashboard.json"),
-            *self.legacy_runs_dir.glob("*_dashboard.json"),
-        }
+        files = self.runs_dir.glob("*_dashboard.json")
         return sorted(files, key=lambda item: item.stat().st_mtime, reverse=True)
 
     @staticmethod
@@ -149,8 +129,7 @@ class DatabaseTool:
         for line in content.splitlines():
             stripped = line.strip()
             if stripped.startswith("# "):
-                title = stripped[2:].strip()
-                return "AI Marketing Intelligence Report" if "Obsidian" in title else title
+                return stripped[2:].strip()
         return "AI Marketing Intelligence Report"
 
     def database_exists(self) -> bool:
@@ -289,29 +268,24 @@ class DatabaseTool:
         }
 
     def load_dashboard_artifact(self, run_id: str) -> dict[str, Any] | None:
-        for dashboard_path in self._candidate_dashboard_paths(run_id):
-            if not dashboard_path.exists():
-                continue
-            try:
-                return json.loads(dashboard_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-        return None
+        dashboard_path = self.runs_dir / f"{run_id}_dashboard.json"
+        try:
+            return json.loads(dashboard_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
 
     def load_agent_logs(self, run_id: str) -> list[dict[str, Any]]:
-        for logs_path in self._candidate_log_paths(run_id):
-            if not logs_path.exists():
-                continue
-            try:
-                records = json.loads(logs_path.read_text(encoding="utf-8"))
-                if isinstance(records, list):
-                    return [
-                        {**record, "message": clean_display_text(str(record.get("message") or ""))}
-                        for record in records if isinstance(record, dict)
-                    ]
-            except (OSError, json.JSONDecodeError):
-                continue
-        return []
+        logs_path = self.runs_dir / f"{run_id}_agent_logs.json"
+        try:
+            records = json.loads(logs_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        if not isinstance(records, list):
+            return []
+        return [
+            {**record, "message": clean_display_text(str(record.get("message") or ""))}
+            for record in records if isinstance(record, dict)
+        ]
 
     def save_run_artifacts(
         self,
@@ -372,7 +346,7 @@ class DatabaseTool:
                     "id": stem,
                     "filename": path.name,
                     "title": self._report_title_from_content(content),
-                    "created_at": datetime.fromtimestamp(path.stat().st_mtime),
+                    "created_at": datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc),
                     "size_kb": round(path.stat().st_size / 1024.0, 2),
                     "run_id": run_id,
                 }

@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "test:workspace": "node --test tests/workspace.test.mjs",
     "preview": "vite preview",
-    "capture:docs": "node ./scripts/capture_docs_assets.mjs"
+    "capture:docs": "python ../scripts/capture_docs.py"
   },
   "dependencies": {
     "chart.js": "^4.5.1",

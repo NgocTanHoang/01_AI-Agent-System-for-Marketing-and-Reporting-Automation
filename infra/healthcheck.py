@@ -111,7 +111,7 @@ def check_health_endpoint(url: str) -> tuple[bool, str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Health check for AI Marketing Agent System")
+    parser = argparse.ArgumentParser(description="Health check for AI Marketing Intelligence Platform")
     parser.add_argument("--mode", choices=["web", "worker"], default=os.getenv("HEALTHCHECK_MODE", "web"))
     parser.add_argument(
         "--url",

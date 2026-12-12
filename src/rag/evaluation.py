@@ -1118,7 +1118,7 @@ class RAGEvaluationRunner:
                 total_dataset_items=len(eval_items),
                 embedding_backend=self.embedding_backend,
                 offline_only=self.offline_only,
-                isolated_work_dir=str(active_dir),
+                isolated_work_dir="<temporary-directory>" if work_dir is None else str(active_dir),
                 index_footprint=footprint,
                 results=all_results,
                 query_records=all_records,

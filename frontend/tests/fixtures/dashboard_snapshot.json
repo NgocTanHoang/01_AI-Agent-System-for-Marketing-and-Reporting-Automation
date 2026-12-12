@@ -420,7 +420,7 @@
   ],
   "recommendations": [
     {
-      "campaign_name": "Obsidian AI Upgrade Sprint",
+      "campaign_name": "Marketing AI Upgrade Sprint",
       "target_audience": "Performance-focused Millennials and upper-mass Gen Z buyers",
       "product_focus": "Find X9 Pro",
       "channel": "Facebook",
@@ -437,7 +437,7 @@
       ]
     },
     {
-      "campaign_name": "Obsidian Recovery Playbook",
+      "campaign_name": "Marketing Recovery Playbook",
       "target_audience": "Price-sensitive mainstream buyers in underperforming segments",
       "product_focus": "Mi 16 Pro",
       "channel": "Meta + search retargeting",
@@ -454,7 +454,7 @@
       ]
     },
     {
-      "campaign_name": "Obsidian Retention Flywheel",
+      "campaign_name": "Marketing Retention Flywheel",
       "target_audience": "Existing high-intent visitors and near-upgrade buyers",
       "product_focus": "Find X9 Pro",
       "channel": "CRM + Paid Retargeting",
@@ -476,6 +476,6 @@
     "status": "COMPLETED",
     "started_at": "2026-05-17T11:24:48.516315",
     "completed_at": "2026-05-17T11:25:57.995820",
-    "report_path": "D:\\cv\\project\\01_AI Agent System for Marketing and Reporting Automation\\data\\processed\\Obsidian_Intelligence_Report_685b09b7_20260517_112557.md"
+    "report_path": "data/processed/report_example.md"
   }
 }

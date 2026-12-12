@@ -1,3 +1,4 @@
+import { formatLocalDateTime } from "./utils/dates"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation } from "react-router-dom"
 import { marked } from "marked"
@@ -44,8 +45,8 @@ marked.setOptions({
 const BUSINESS_TASK_CARDS = [
   {
     title: "Chẩn đoán Doanh thu & Kênh",
-    description: "Phân tích doanh thu, ASP theo 5 vùng và hiệu quả ngân sách 8 kênh truyền thông.",
-    prompt: "Phân tích doanh thu, ASP theo 5 vùng và hiệu quả ngân sách 8 kênh truyền thông.",
+    description: "Phân tích doanh thu, ASP theo vùng và hiệu quả ngân sách các kênh truyền thông.",
+    prompt: "Phân tích doanh thu, ASP theo vùng và hiệu quả ngân sách các kênh truyền thông.",
     icon: TrendingUp,
   },
   {
@@ -77,19 +78,6 @@ function parseMarkdown(content) {
   return sanitizeHtml(marked.parse(cleaned))
 }
 
-function formatRunDate(value) {
-  if (!value) return ""
-  try {
-    return new Date(value).toLocaleString("vi-VN", {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  } catch {
-    return ""
-  }
-}
 
 function ChatBubble({ message, onOpenCitations, onOpenAgents }) {
   const rendered = useMemo(() => parseMarkdown(message.markdown), [message.markdown])
@@ -183,7 +171,7 @@ function SessionSidebar({
   const renderRunItem = (run) => {
     const isActive = activeRunId && activeRunId === run.run_id
     const title = run.user_query?.trim() || `Phiên phân tích #${run.run_id}`
-    const timeLabel = formatRunDate(run.timestamp || run.completed_at || run.started_at)
+    const timeLabel = formatLocalDateTime(run.timestamp || run.completed_at || run.started_at)
 
     return (
       <div

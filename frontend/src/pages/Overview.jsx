@@ -1,8 +1,9 @@
+import { formatLocalDateTime } from "../utils/dates"
 import { useMemo } from "react"
 import { Link, useOutletContext } from "react-router-dom"
 import { ArrowRight, Info } from "lucide-react"
 import ChartPanel from "../components/ChartPanel"
-import { formatCompactCurrency, formatKpiCardValue, resolveActualModelInfo } from "../utils/formatters"
+import { formatCompactCurrency, formatKpiCardValue } from "../utils/formatters"
 
 const PRIMARY_KPI_ORDER = ["revenue", "units_sold", "profit", "roas", "roi", "conversion_rate"]
 
@@ -40,17 +41,9 @@ function bulletLines(text) {
     .filter(Boolean)
 }
 
-function formatDate(value) {
-  if (!value) return "Chưa có"
-  try {
-    return new Date(value).toLocaleString("vi-VN")
-  } catch {
-    return "Chưa có"
-  }
-}
 
 function Overview() {
-  const { dashboard, health, modelInfo, status, runHistory, loading, reopenRun } = useOutletContext()
+  const { dashboard, health, runHistory, reopenRun } = useOutletContext()
   const coreCards = useMemo(() => {
     const cards = dashboard?.kpi_cards || []
     const byKey = new Map(cards.map((c) => [String(c.key || "").toLowerCase(), c]))
@@ -65,9 +58,7 @@ function Overview() {
     ...bulletLines(insightAgent?.summary),
   ].slice(0, 4)
   const recommendation = dashboard?.recommendations?.[0]
-  const resolvedModel = resolveActualModelInfo(dashboard, status, modelInfo)
   const latestRunId = dashboard?.last_run?.run_id || runHistory?.[0]?.run_id || "N/A"
-  const completedAt = formatDate(dashboard?.last_run?.completed_at || status?.completed_at)
   const aspDisplay = charts?.product_matrix?.meta?.asp_display
   const aspFormatted = aspDisplay
     ? formatCompactCurrency(aspDisplay, { unit: "VND", fallback: aspDisplay })
@@ -85,14 +76,6 @@ function Overview() {
           <span>
             <span className="text-ink-muted">Phiên:</span>{" "}
             <strong className="font-mono text-ink-primary">#{latestRunId}</strong>
-          </span>
-          <span>
-            <span className="text-ink-muted">Cập nhật:</span>{" "}
-            <strong className="text-ink-primary tabular-nums">{loading ? "Đang tải..." : completedAt}</strong>
-          </span>
-          <span className="truncate">
-            <span className="text-ink-muted">Mô hình:</span>{" "}
-            <strong className="text-ink-primary">{resolvedModel.modelName}</strong>
           </span>
           <span>
             <span className="text-ink-muted">Báo cáo lưu trữ:</span>{" "}
@@ -125,7 +108,7 @@ function Overview() {
                   className="rounded-xl border border-line bg-surface p-5 min-w-0 flex flex-col justify-between"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted truncate">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted break-words min-w-0">
                       {displayLabel}
                     </p>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -187,17 +170,17 @@ function Overview() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-ink-primary">Hiệu suất theo Khu vực & Kênh</h2>
-            <p className="text-xs text-ink-muted">Phân bổ doanh thu theo 6 vùng kinh tế, 8 kênh truyền thông và xu hướng theo tháng.</p>
+            <p className="text-xs text-ink-muted">Phân bổ doanh thu theo vùng kinh tế, kênh truyền thông và xu hướng theo tháng.</p>
           </div>
         </div>
         {hasCharts ? (
           <div className="space-y-5">
             <div className="grid gap-5 xl:grid-cols-2">
               <div className="min-w-0">
-                <ChartPanel chart={charts.region_breakdown} />
+                <ChartPanel chart={charts.region_breakdown} dualAxis />
               </div>
               <div className="min-w-0">
-                <ChartPanel chart={charts.channel_performance} />
+                <ChartPanel chart={charts.channel_performance} normalizeRadar />
               </div>
             </div>
             {charts.sales_trend ? (
@@ -302,8 +285,8 @@ function Overview() {
                 <tr key={run.run_id} className="border-b border-line/60 hover:bg-elevated/60">
                   <td className="px-3 py-2.5 font-mono font-semibold text-ink-primary">#{run.run_id}</td>
                   <td className="px-3 py-2.5">{run.status}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{formatDate(run.started_at)}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{formatDate(run.completed_at)}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{formatLocalDateTime(run.started_at) || "—"}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{formatLocalDateTime(run.completed_at) || "—"}</td>
                   <td className="px-3 py-2.5">{run.report_exists ? "Có sẵn" : "Thiếu"}</td>
                   <td className="px-3 py-2.5 text-right">
                     {reopenRun ? (

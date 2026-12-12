@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 
-const STORAGE_KEY = "ai-marketing-workspace-layout-v2"
+const STORAGE_KEY = "aimi_workspace_layout_v2"
 
 export const LEFT_MIN_WIDTH = 220
 export const LEFT_MAX_WIDTH = 380

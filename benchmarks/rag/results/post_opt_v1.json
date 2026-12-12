@@ -5,7 +5,7 @@
   "total_dataset_items": 74,
   "embedding_backend": "hash",
   "offline_only": true,
-  "isolated_work_dir": "C:\\Users\\NGOCTA~1\\AppData\\Local\\Temp\\rag_m4_eval_14fyimvt",
+  "isolated_work_dir": "<temporary-directory>",
   "index_footprint": {
     "lifecycle_ingest_time_ms": 11188.352,
     "dense_index_time_ms": 242.023,

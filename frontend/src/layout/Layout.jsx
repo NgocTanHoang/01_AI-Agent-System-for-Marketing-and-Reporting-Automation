@@ -1,3 +1,4 @@
+import { formatLocalDateTime } from "../utils/dates"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
 import {
@@ -33,20 +34,6 @@ const PAGE_TITLES = {
   "/dashboard/settings": "Cài đặt Hệ thống",
 }
 
-function formatShortDate(value) {
-  if (!value) return null
-  try {
-    return new Date(value).toLocaleString("vi-VN", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  } catch {
-    return null
-  }
-}
 
 function Layout() {
   const location = useLocation()
@@ -218,7 +205,7 @@ function Layout() {
     [dashboard, status, modelInfo],
   )
   const pageTitle = PAGE_TITLES[location.pathname] || "Bảng điều hành Marketing & Kinh doanh"
-  const completedLabel = formatShortDate(dashboard?.last_run?.completed_at || status?.completed_at)
+  const completedLabel = formatLocalDateTime(dashboard?.last_run?.completed_at || status?.completed_at)
   const pipelineStatusLabel = status?.status || dashboard?.last_run?.status || "IDLE"
 
   const context = useMemo(

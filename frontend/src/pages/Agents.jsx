@@ -1,3 +1,4 @@
+import { formatLocalDateTime } from "../utils/dates"
 import { useOutletContext } from "react-router-dom"
 import EvidenceViewer from "../components/EvidenceViewer"
 import AbstentionBanner from "../components/AbstentionBanner"
@@ -10,10 +11,6 @@ function bulletLines(text) {
     .filter(Boolean)
 }
 
-function formatDate(value) {
-  if (!value) return "Chưa có"
-  return new Date(value).toLocaleString("vi-VN")
-}
 
 function StructuredAgentDetails({ structured }) {
   if (!structured || typeof structured !== "object") return null
@@ -229,8 +226,8 @@ function Agents() {
                     ) : null}
                   </div>
                 </div>
-                <p className="mt-2 text-xs text-ink-muted tabular-nums">Bắt đầu: {formatDate(run.started_at)}</p>
-                <p className="mt-0.5 text-xs text-ink-muted tabular-nums">Hoàn tất: {formatDate(run.completed_at)}</p>
+                <p className="mt-2 text-xs text-ink-muted tabular-nums">Bắt đầu: {formatLocalDateTime(run.started_at)}</p>
+                <p className="mt-0.5 text-xs text-ink-muted tabular-nums">Hoàn tất: {formatLocalDateTime(run.completed_at)}</p>
               </div>
             ))}
           </div>
@@ -266,7 +263,7 @@ function Agents() {
                 <div className="flex items-center justify-between gap-4">
                   <p className="text-xs font-semibold text-ink-primary">{log.agent_name}</p>
                   <span className="text-[11px] text-ink-muted tabular-nums">
-                    {new Date(log.timestamp).toLocaleString("vi-VN")}
+                    {formatLocalDateTime(log.timestamp)}
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary break-words">

@@ -1,3 +1,4 @@
+import { formatLocalDateTime } from "../utils/dates"
 import { useEffect, useMemo, useState } from "react"
 import { marked } from "marked"
 import { BookOpen, ChevronDown, Download, Pin, PinOff, Printer, RefreshCw, Search } from "lucide-react"
@@ -215,7 +216,7 @@ function Reports() {
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ink-muted tabular-nums">
                     <span className="font-mono font-medium text-ink-secondary">#{report.run_id}</span>
-                    <span>{new Date(report.created_at).toLocaleString("vi-VN")}</span>
+                    <span>{formatLocalDateTime(report.created_at)}</span>
                   </div>
                 </button>
               )
@@ -240,7 +241,7 @@ function Reports() {
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted truncate">
               {activeReport
-                ? `Mã phiên #${activeReport.run_id || "N/A"} • ${new Date(activeReport.created_at).toLocaleString("vi-VN")}`
+                ? `Mã phiên #${activeReport.run_id || "N/A"} • ${formatLocalDateTime(activeReport.created_at)}`
                 : "Chọn một báo cáo ở danh sách bên trái để đọc."}
             </p>
           </div>

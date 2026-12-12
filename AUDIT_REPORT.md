@@ -1,4 +1,4 @@
-# Project Audit Report — AI Marketing Intelligence System
+# Project Audit Report — AI Marketing Intelligence Platform
 
 **Audit Date:** 2026-12-03  
 **Scope:** Environment, Backend (`app.py`, `main.py`, `src/`), Frontend (`frontend/src/`), Database & RAG (`data/`), Tests (`tests/`), Infrastructure & Documentation.  
@@ -23,7 +23,7 @@
 - `data/raw/marketing_content/`: 9 `.txt` brand/marketing knowledge files.
 - `data/chromadb/`: Persistent ChromaDB directory.
 - `data/memory.db`: Persistent `learning_signals` and `run_history` SQLite DB.
-- `data/processed/`: Persisted reports (`report_*.md`), `agent_traces/`, `obsidian_runs/`, and `pipeline_state.json`.
+- `data/processed/`: Persisted reports (`report_*.md`), `agent_traces/`, and `pipeline_state.json`.
 
 ---
 
@@ -51,7 +51,7 @@
 | **BUG-08** | Medium | `src/core/metrics.py`, `src/core/fallbacks/analyst_fallback.py` | `MetricsTool.compute()` does not guard against `None`/`NaN`/`Inf` numeric values or negative `max_roi`; `get_data_analyst_fallback()` crashes with `TypeError` when `ROAS` or `ROI` is `None` (e.g., zero spend). |
 | **BUG-09** | Low/Med | `src/tools.py`, `main.py` | UTF-8 mojibake in `src/tools.py` Vietnamese strings and `main.py` `_ensure_signal_updates()` (`"âœ“"` / `"Ã¢Å“â€¦"` instead of `"✔"` / `"✅"`). |
 | **BUG-10** | Medium | `frontend/src/App.jsx`, `Layout.jsx`, `main.jsx`, `app.py` | 5 ESLint errors (unused `summarizeCompletion`, unused `i`, synchronous `setState` in `useEffect`, `react-refresh/only-export-components`). `app.py` `/api/stream/pipeline-status` lacks `run_id` filtering, and frontend SSE handlers lack `JSON.parse` try/catch and `onerror` recovery. |
-| **BUG-11** | Low | `frontend/src/pages/Overview.jsx`, `README.md` | `Overview.jsx` hardcodes `agent_status[4]` for highlights (empty in Fast-Track). `README.md` references outdated `src/obsidian/`, `ObsidianPipelineService`, and `data/processed/obsidian_runs/`. |
+| **BUG-11** | Low | `frontend/src/pages/Overview.jsx`, `README.md` | `Overview.jsx` hardcodes `agent_status[4]` for highlights (empty in Fast-Track). `README.md` references outdated module, service and artifact names. |
 
 ---
 

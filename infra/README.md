@@ -1,26 +1,24 @@
-# Infrastructure Notes
+# Infrastructure
 
-## Docker assets
+Run commands from the repository root. In a fresh checkout create an ignored `.env` from [.env.example](../.env.example) only if one does not exist. Use container-compatible paths, mock mode and a dedicated writable `data/` and `logs/`. These bind mounts expose the host directories directly to the services.
 
-- `infra/docker/Dockerfile`: web/API image, chạy FastAPI bằng Uvicorn
-- `infra/docker/Dockerfile.worker`: batch pipeline image, chạy `main.py`
-- `infra/docker/docker-compose.yml`: Compose cho `backend`, `frontend` và `worker` trong profile `batch`
-- `infra/docker/docker-compose.dev.yml`: mount source code để dev
-- `infra/docker/docker-compose.prod.yml`: override production profile
-- `infra/healthcheck.py`: health check cho web/worker mode
-
-## Compose services
-
-- `ai-marketing-web`: FastAPI dashboard và API trên cổng `8000`
-- `ai-marketing-worker`: service batch one-off, bật qua profile `batch`
-
-## Commands
+| Compose service | Purpose | Definition |
+|---|---|---|
+| `backend` | FastAPI and Uvicorn on port 8000. Readiness uses `/api/ready`. | [Backend image](docker/Dockerfile.backend), [health check](healthcheck.py) |
+| `frontend` | Nginx on port 80 serves the Vite build and proxies `/api/` to `backend:8000` with buffering disabled for SSE. | [Frontend image](docker/Dockerfile.frontend), [Nginx](docker/nginx.conf) |
+| `worker` | Optional one-off `python main.py` process in the `batch` profile. | [Worker image](docker/Dockerfile.worker), [CLI](../main.py) |
 
 ```bash
-docker compose -f infra/docker/docker-compose.yml up --build backend frontend
-docker compose -f infra/docker/docker-compose.yml --profile batch run --rm worker
-python infra/healthcheck.py --mode web --url http://127.0.0.1:8000/api/ready
-python infra/healthcheck.py --mode worker
+docker compose --env-file .env -f infra/docker/docker-compose.yml --profile batch config --services
+docker compose --env-file .env -f infra/docker/docker-compose.yml up --build backend frontend
 ```
 
-[Hướng dẫn phát triển và triển khai](../docs/DEVELOPER_AND_DEPLOYMENT_GUIDE.md)
+Stop the services before running a batch against the same storage. Ensure the marketing DB exists first.
+
+```bash
+docker compose --env-file .env -f infra/docker/docker-compose.yml --profile batch run --rm worker
+```
+
+The [Makefile](../Makefile) wraps the [base stack](docker/docker-compose.yml) with `make run` and `make run-worker`. `make run-dev` adds [source mounts and reload](docker/docker-compose.dev.yml). `make run-prod` adds the [production override](docker/docker-compose.prod.yml). Build changed images first. `make logs` and `make shell` target `backend`.
+
+Neither profile adds authentication. Keep both published ports private. See the [operations guide](../docs/DEVELOPER_AND_DEPLOYMENT_GUIDE.md) for configuration, backup and restore.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ThemeContext } from "./themeContextValue"
 
-const THEME_STORAGE_KEY = "ai-marketing-theme"
+const THEME_STORAGE_KEY = "aimi_theme"
 
 function getInitialTheme() {
   try {

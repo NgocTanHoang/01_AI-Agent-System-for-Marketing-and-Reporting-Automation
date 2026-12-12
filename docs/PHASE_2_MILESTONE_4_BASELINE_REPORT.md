@@ -82,9 +82,9 @@ Phân tích trực tiếp từng bản ghi lỗi theo `KnowledgeType` và `categ
 ## 4. Tối ưu Hậu-Baseline (`post_opt_v1.json`) — So sánh Before vs After
 
 Các chỉnh sửa zero-dependency đã áp dụng (giữ nguyên 100% `dataset.json`, giữ nguyên `dense_weight=0.5`, `bm25_weight=0.5`, `rrf_k=60`):
-- [service.py](file:///d:/01_Projects_And_Code/AI_And_RAG_Projects/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/rag/service.py): Cache `BM25OkapiIndex` theo chữ ký file `(mtime_ns, st_size)` và tái sử dụng `DenseChromaRetriever`.
-- [domain_router.py](file:///d:/01_Projects_And_Code/AI_And_RAG_Projects/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/rag/domain_router.py): Sửa ranh giới từ (`\btính\b`), sửa thứ tự ưu tiên `classify_intent()`, bổ sung nhận diện `short_id` trong `_exact_registry_matches()`, và mở rộng prose fallback sang `[BEST_PRACTICE, CASE_STUDY, PRINCIPLE]`.
-- [abstention.py](file:///d:/01_Projects_And_Code/AI_And_RAG_Projects/01_AI%20Agent%20System%20for%20Marketing%20and%20Reporting%20Automation/src/rag/abstention.py): Miễn trừ câu hỏi định nghĩa/công thức khỏi `UNSUPPORTED_BY_DATA` khi không yêu cầu tính toán cột thiếu; siết điều kiện `_detect_conflicts()` yêu cầu trùng metric hoặc trùng `(channel, period)` + `>= 4` từ chung.
+- [service.py](../src/rag/service.py): Cache `BM25OkapiIndex` theo chữ ký file `(mtime_ns, st_size)` và tái sử dụng `DenseChromaRetriever`.
+- [domain_router.py](../src/rag/domain_router.py): Sửa ranh giới từ (`\btính\b`), sửa thứ tự ưu tiên `classify_intent()`, bổ sung nhận diện `short_id` trong `_exact_registry_matches()`, và mở rộng prose fallback sang `[BEST_PRACTICE, CASE_STUDY, PRINCIPLE]`.
+- [abstention.py](../src/rag/abstention.py): Miễn trừ câu hỏi định nghĩa/công thức khỏi `UNSUPPORTED_BY_DATA` khi không yêu cầu tính toán cột thiếu; siết điều kiện `_detect_conflicts()` yêu cầu trùng metric hoặc trùng `(channel, period)` + `>= 4` từ chung.
 
 ### Bảng So sánh Before (`baseline_v0`) vs After (`post_opt_v1`)
 

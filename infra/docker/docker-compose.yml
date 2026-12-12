@@ -14,8 +14,8 @@ services:
     environment:
       CORE_DATABASE_URL: ${CORE_DATABASE_URL:-sqlite:///data/raw/marketing_intelligence.db}
       TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
-      ENABLE_MOCK_LLM: ${ENABLE_MOCK_LLM:-false}
-      DDGS_ENABLED: ${DDGS_ENABLED:-true}
+      ENABLE_MOCK_LLM: ${ENABLE_MOCK_LLM:-true}
+      DDGS_ENABLED: ${DDGS_ENABLED:-false}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-auto}
       HEALTHCHECK_MODE: ${HEALTHCHECK_MODE:-web}
       HEALTHCHECK_URL: ${HEALTHCHECK_URL:-http://127.0.0.1:8000/api/ready}
@@ -55,6 +55,8 @@ services:
       - ../../logs:/app/logs
     environment:
       CORE_DATABASE_URL: ${CORE_DATABASE_URL:-sqlite:///data/raw/marketing_intelligence.db}
+      ENABLE_MOCK_LLM: ${ENABLE_MOCK_LLM:-true}
+      DDGS_ENABLED: ${DDGS_ENABLED:-false}
       HEALTHCHECK_MODE: worker
 
   frontend:

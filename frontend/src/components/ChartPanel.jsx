@@ -40,7 +40,7 @@ const CHART_COMPONENTS = {
 
 const VI_NUMBER = new Intl.NumberFormat("vi-VN")
 
-function ChartPanel({ chart }) {
+function ChartPanel({ chart, dualAxis = false, normalizeRadar = false }) {
   const { isDark } = useTheme()
 
   if (!chart) {
@@ -66,7 +66,21 @@ function ChartPanel({ chart }) {
   const Component = CHART_COMPONENTS[chart.chart_type] || CHART_COMPONENTS.bar
   const data = {
     labels: chart.labels,
-    datasets: chart.datasets,
+    datasets: chart.datasets.map((dataset, index) => {
+      if (dualAxis) return { ...dataset, yAxisID: index === 1 ? "units" : "y" }
+      if (!normalizeRadar) return dataset
+
+      const values = dataset.data.filter(Number.isFinite)
+      const min = Math.min(0, ...values)
+      const max = Math.max(0, ...values)
+      return {
+        ...dataset,
+        data: dataset.data.map(value => {
+          if (!Number.isFinite(value)) return null
+          return max === min ? 0 : 100 * (value - min) / (max - min)
+        }),
+      }
+    }),
   }
 
   return (
@@ -75,6 +89,9 @@ function ChartPanel({ chart }) {
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Biểu đồ</p>
           <h3 className="mt-1 text-base font-semibold text-ink-primary leading-snug">{chart.title}</h3>
+          {normalizeRadar && (
+            <p className="mt-1 text-xs text-ink-muted">Thang 0–100 riêng cho từng chỉ số. Di chuột để xem giá trị thực.</p>
+          )}
         </div>
         <span className="shrink-0 rounded-full border border-line bg-elevated px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
           {chart.chart_type}
@@ -110,6 +127,10 @@ function ChartPanel({ chart }) {
                 callbacks: {
                   label: (ctx) => {
                     const dsLabel = ctx.dataset?.label ? `${ctx.dataset.label}: ` : ""
+                    if (normalizeRadar) {
+                      const actual = chart.datasets[ctx.datasetIndex].data[ctx.dataIndex]
+                      return dsLabel + (Number.isFinite(actual) ? VI_NUMBER.format(actual) : "—")
+                    }
                     if (chart.chart_type === "scatter" && ctx.raw && typeof ctx.raw === "object") {
                       const xVal = VI_NUMBER.format(Number(ctx.raw.x ?? 0))
                       const yVal = VI_NUMBER.format(Number(ctx.raw.y ?? 0))
@@ -129,6 +150,7 @@ function ChartPanel({ chart }) {
                 ? chart.chart_type === "radar"
                   ? {
                       r: {
+                        ...(normalizeRadar && { min: 0, max: 100 }),
                         ticks: { color: tickColor, backdropColor: "transparent" },
                         grid: { color: gridColor },
                         angleLines: { color: gridColor },
@@ -146,7 +168,22 @@ function ChartPanel({ chart }) {
                       },
                       grid: { color: gridColor },
                     },
+                    ...(dualAxis && {
+                      units: {
+                        type: "linear",
+                        position: "right",
+                        beginAtZero: true,
+                        title: { display: true, text: "Số lượng bán", color: tickColor },
+                        ticks: { color: tickColor, callback: (value) => formatCompactAxisTick(value) },
+                        grid: { drawOnChartArea: false },
+                      },
+                    }),
                     y: {
+                      ...(dualAxis && {
+                        position: "left",
+                        beginAtZero: true,
+                        title: { display: true, text: "Doanh thu (VND)", color: tickColor },
+                      }),
                       ticks: {
                         color: tickColor,
                         callback: (value) => formatCompactAxisTick(value),

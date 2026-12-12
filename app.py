@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import os
 import asyncio
@@ -50,7 +50,7 @@ def _ensure_database_ready() -> None:
 
 _ensure_database_ready()
 
-app = FastAPI(title="AI Marketing Intelligence System")
+app = FastAPI(title="AI Marketing Intelligence Platform")
 
 FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
 _DEFAULT_CORS_ORIGINS = [
@@ -150,8 +150,8 @@ async def root(request: Request) -> Any:
     if serve_dist and "text/html" in accept and index_file.is_file():
         return FileResponse(index_file)
     return {
-        "name": "AI Marketing Intelligence System",
-        "product": "AI Marketing Intelligence System",
+        "name": "AI Marketing Intelligence Platform",
+        "product": "AI Marketing Intelligence Platform",
         "version": APP_VERSION,
         "status": "online",
         "docs_hint": "Use the /api/* endpoints from the dashboard.",
