@@ -32,22 +32,7 @@ The [capture script](scripts/capture_docs.py) uses an isolated mock server and t
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    UI["React workspace"] -->|REST| API["FastAPI"]
-    API -->|Status and log events| UI
-    API --> P["CorePipelineService"]
-    CLI["Batch CLI"] --> P
-    P --> Q["Router"]
-    Q --> S["SQLite sales and KPIs"]
-    Q --> K["Optional RAG v2"]
-    K --> D["Registry, Chroma and BM25"]
-    D --> E["Citations and abstention"]
-    E --> A["Selected analysis agents"]
-    S --> A
-    A --> O["Markdown, dashboard and run history"]
-    O --> API
-```
+![Architecture overview showing the React workspace, FastAPI, the batch CLI, SQL and RAG routing, and report outputs](docs/assets/architecture-overview.svg)
 
 [FastAPI](app.py) and the [batch CLI](main.py) share a [Python service](src/core/pipeline.py). The router selects evidence. A full strategy run can execute five specialists in parallel, followed by an insight synthesizer. Simple lookups take a shorter path. [Architecture and ER diagrams](docs/ARCHITECTURE.md) explain the branches, the three SQLite databases and how evidence reaches the UI.
 
