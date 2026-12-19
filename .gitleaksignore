@@ -1,0 +1,4 @@
+# Synthetic credentials used by redaction tests in the original test commit.
+65dbb14ececf4e4756d584158ee3cad7140b5c48:tests/integration/test_milestone0_integration_closure.py:generic-api-key:199
+65dbb14ececf4e4756d584158ee3cad7140b5c48:tests/unit/test_context_budget_and_entity_gate.py:generic-api-key:132
+65dbb14ececf4e4756d584158ee3cad7140b5c48:tests/unit/test_rag_lifecycle.py:generic-api-key:591
