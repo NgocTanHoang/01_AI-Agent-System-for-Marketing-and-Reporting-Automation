@@ -255,6 +255,27 @@ class RetrievalGateway:
             )
 
         hits: list[RetrievalHit] = list(trace_resp.results) if trace_resp else []
+        if os.getenv("ENABLE_MOCK_LLM", "true").strip().lower() not in {"1", "true", "yes", "on"}:
+            q_low = (query or "").lower()
+            if "mock_" not in q_low and "golden_test_" not in q_low:
+                hits = [
+                    h
+                    for h in hits
+                    if not any(
+                        marker in " ".join(
+                            str(v or "")
+                            for v in (
+                                h.source_id,
+                                h.knowledge_id,
+                                (h.metadata or {}).get("source_id"),
+                                (h.metadata or {}).get("source_title"),
+                                (h.metadata or {}).get("title"),
+                                (h.metadata or {}).get("file_path"),
+                            )
+                        ).lower()
+                        for marker in ("mock_", "golden_test_")
+                    )
+                ]
         budgeted = self._budget_manager.pack(hits, list(grounded.citations), max_tokens=max_tokens)
 
         abst_dict = grounded.abstention.model_dump(mode="json") if grounded.abstention else None

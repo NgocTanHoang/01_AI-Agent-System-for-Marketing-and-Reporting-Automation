@@ -143,6 +143,10 @@ export function useResizablePanels() {
     setLayout((prev) => (prev.isRightOpen ? prev : { ...prev, isRightOpen: true }))
   }, [])
 
+  const closeRight = useCallback(() => {
+    setLayout((prev) => (prev.isRightOpen ? { ...prev, isRightOpen: false } : prev))
+  }, [])
+
   const resetLeftWidth = useCallback(() => {
     setLeftWidth(LEFT_DEFAULT_WIDTH)
   }, [setLeftWidth])
@@ -196,6 +200,7 @@ export function useResizablePanels() {
     toggleLeft,
     toggleRight,
     openRight,
+    closeRight,
     resetLeftWidth,
     resetRightWidth,
     startResize,

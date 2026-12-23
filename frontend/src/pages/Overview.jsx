@@ -4,6 +4,7 @@ import { Link, useOutletContext } from "react-router-dom"
 import { ArrowRight, Info } from "lucide-react"
 import ChartPanel from "../components/ChartPanel"
 import { formatCompactCurrency, formatKpiCardValue } from "../utils/formatters"
+import { localizeDashboardRecommendation, localizeStrategicHighlight } from "../utils/textSanitizers"
 
 const PRIMARY_KPI_ORDER = ["revenue", "units_sold", "profit", "roas", "roi", "conversion_rate"]
 
@@ -43,7 +44,16 @@ function bulletLines(text) {
 
 
 function Overview() {
-  const { dashboard, health, runHistory, reopenRun } = useOutletContext()
+  const {
+    dashboard,
+    health,
+    runHistory,
+    reopenRun,
+    latestCompletedRunId,
+    activeRunningRunId,
+    reportCount,
+    resolvedModel,
+  } = useOutletContext()
   const coreCards = useMemo(() => {
     const cards = dashboard?.kpi_cards || []
     const byKey = new Map(cards.map((c) => [String(c.key || "").toLowerCase(), c]))
@@ -53,12 +63,16 @@ function Overview() {
   const agentList = dashboard?.agent_status || []
   const dataAgent = agentList.find((item) => item.name === "Data Analyst Agent")
   const insightAgent = agentList.find((item) => item.name === "Insight Synthesizer Agent")
-  const highlights = [
-    ...bulletLines(dataAgent?.summary),
-    ...bulletLines(insightAgent?.summary),
-  ].slice(0, 4)
-  const recommendation = dashboard?.recommendations?.[0]
-  const latestRunId = dashboard?.last_run?.run_id || runHistory?.[0]?.run_id || "N/A"
+  const highlights = Array.from(
+    new Set(
+      [...bulletLines(dataAgent?.summary), ...bulletLines(insightAgent?.summary)]
+        .map(localizeStrategicHighlight)
+        .filter(Boolean),
+    ),
+  ).slice(0, 4)
+  const recommendation = localizeDashboardRecommendation(dashboard?.recommendations?.[0])
+  const latestRunId = latestCompletedRunId || dashboard?.last_run?.run_id || runHistory?.[0]?.run_id || "N/A"
+  const effectiveReportCount = reportCount ?? health?.processed_reports ?? 0
   const aspDisplay = charts?.product_matrix?.meta?.asp_display
   const aspFormatted = aspDisplay
     ? formatCompactCurrency(aspDisplay, { unit: "VND", fallback: aspDisplay })
@@ -74,12 +88,26 @@ function Overview() {
       >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink-secondary min-w-0">
           <span>
-            <span className="text-ink-muted">Phiên:</span>{" "}
-            <strong className="font-mono text-ink-primary">#{latestRunId}</strong>
+            <span className="text-ink-muted">Phiên hoàn tất:</span>{" "}
+            <strong className="font-mono text-ink-primary" data-overview-run-id={latestRunId}>#{latestRunId}</strong>
           </span>
+          {activeRunningRunId && activeRunningRunId !== latestRunId ? (
+            <span>
+              <span className="text-ink-muted">Đang chạy:</span>{" "}
+              <strong className="font-mono text-tone-warning-text">#{activeRunningRunId}</strong>
+            </span>
+          ) : null}
+          {resolvedModel?.modelName ? (
+            <span className="truncate">
+              <span className="text-ink-muted">Mô hình:</span>{" "}
+              <strong className="text-ink-primary">{resolvedModel.modelName}</strong>
+            </span>
+          ) : null}
           <span>
             <span className="text-ink-muted">Báo cáo lưu trữ:</span>{" "}
-            <strong className="text-ink-primary tabular-nums">{health?.processed_reports ?? 0}</strong>
+            <strong className="text-ink-primary tabular-nums" data-overview-report-count={effectiveReportCount}>
+              {effectiveReportCount}
+            </strong>
           </span>
         </div>
 
@@ -125,7 +153,7 @@ function Overview() {
                         </button>
                         <div
                           role="tooltip"
-                          className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-6 z-30 w-64 rounded-lg border border-line bg-surface p-2.5 text-[11px] leading-relaxed text-ink-secondary shadow-lg"
+                          className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 bottom-full mb-2 z-50 w-64 rounded-lg border border-line bg-surface p-2.5 text-[11px] leading-relaxed text-ink-secondary shadow-lg"
                         >
                           {tooltipText}
                         </div>
@@ -135,6 +163,7 @@ function Overview() {
 
                   <div className="mt-3">
                     <p
+                      data-kpi-value={key}
                       className="break-words text-xl 2xl:text-2xl font-bold tracking-tight text-ink-primary tabular-nums"
                       title={formatted.full}
                     >

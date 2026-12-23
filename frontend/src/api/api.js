@@ -53,6 +53,20 @@ export const api = {
   runHistory: (limit = 10) => fetchJson(`/api/run-history?limit=${encodeURIComponent(limit)}`),
   reports: () => fetchJson("/api/reports"),
   report: (id) => fetchJson(`/api/report/${encodeURIComponent(id)}`),
+  downloadReportPdf: async (id) => {
+    const response = await fetch(buildUrl(`/api/report/${encodeURIComponent(id)}/pdf`))
+    if (!response.ok) {
+      const errPayload = await response.json().catch(() => ({}))
+      throw new Error(errPayload.detail || `Không thể tạo PDF (${response.status})`)
+    }
+    const blob = await response.blob()
+    const disposition = response.headers.get("content-disposition") || ""
+    const match = disposition.match(/filename="?([^"]+)"?/i)
+    return {
+      blob,
+      filename: match?.[1] || `bao-cao-${id}.pdf`,
+    }
+  },
 
   // Stage 1 Knowledge Management APIs
   knowledgeStatus: () => fetchJson("/api/knowledge/status"),

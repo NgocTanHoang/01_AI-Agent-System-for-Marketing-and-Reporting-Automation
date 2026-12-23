@@ -7,6 +7,7 @@ export default function Settings() {
   const outlet = useOutletContext() || {}
   const notify = outlet.notify
   const refresh = outlet.refresh
+  const resolvedModel = outlet.resolvedModel
 
   const [form, setForm] = useState({
     mock_mode: true,
@@ -17,6 +18,7 @@ export default function Settings() {
     market_topic: "",
   })
   const [providers, setProviders] = useState(null)
+  const [lastRunModel, setLastRunModel] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
@@ -36,6 +38,7 @@ export default function Settings() {
           market_topic: res.market_topic || "",
         })
         setProviders(res.providers || null)
+        setLastRunModel(res.last_run_model || null)
         setError("")
       } catch (err) {
         if (!active) return
@@ -64,6 +67,7 @@ export default function Settings() {
       }
       const updated = await api.updateSettings(payload)
       setProviders(updated.providers || providers)
+      setLastRunModel(updated.last_run_model || lastRunModel)
       notify?.("success", "Đã cập nhật cấu hình runtime thành công.")
       refresh?.()
     } catch (err) {
@@ -101,12 +105,21 @@ export default function Settings() {
         {["primary", "backup"].map((key) => {
           const info = providers?.[key]
           const configured = Boolean(info?.api_key_configured)
+          const providerLabel = info?.provider || (key === "primary" ? "NVIDIA NIM" : "OpenRouter")
+          const configuredModel =
+            key === "primary" ? info?.model || info?.name || "N/A" : info?.model || null
+          const activeRunModel =
+            key === "primary" ? lastRunModel || (resolvedModel?.isFromLatestRun ? resolvedModel.modelName : null) : null
           return (
-            <div key={key} className="rounded-xl border border-line bg-surface p-5">
+            <div key={key} className="rounded-xl border border-line bg-surface p-5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
                   <KeyRound className="h-3.5 w-3.5 text-accent-text" />
-                  <span>{key === "primary" ? "Primary Provider" : "Backup Provider"}</span>
+                  <span>
+                    {key === "primary"
+                      ? "Nhà cung cấp chính (Primary Provider)"
+                      : "Nhà cung cấp dự phòng (Backup Provider)"}
+                  </span>
                 </div>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -116,15 +129,50 @@ export default function Settings() {
                   }`}
                 >
                   {configured ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
-                  {configured ? "Configured" : "Not Configured"}
+                  {configured ? "Đã cấu hình" : "Chưa cấu hình"}
                 </span>
               </div>
-              <div className="mt-3 text-base font-semibold text-ink-primary">{info?.name || "N/A"}</div>
-              <div className="mt-1 text-xs text-ink-muted">Provider: {info?.provider || "Unknown"}</div>
+              <div className="text-base font-semibold text-ink-primary">{providerLabel}</div>
+              <dl className="space-y-1 text-xs text-ink-secondary">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-ink-muted shrink-0">Mô hình cấu hình mặc định:</dt>
+                  <dd
+                    className={`font-mono truncate ${
+                      configuredModel ? "font-medium text-ink-primary" : "text-ink-muted italic"
+                    }`}
+                  >
+                    {configuredModel || "Chưa cấu hình model riêng"}
+                  </dd>
+                </div>
+                {activeRunModel ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-ink-muted shrink-0">Mô hình phiên gần nhất:</dt>
+                    <dd className="font-mono font-medium text-accent-text truncate">{activeRunModel}</dd>
+                  </div>
+                ) : null}
+              </dl>
             </div>
           )
         })}
       </div>
+
+      {providers?.fallbacks?.length ? (
+        <div className="rounded-xl border border-line bg-surface px-4 py-3 text-xs flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-ink-muted uppercase tracking-wider text-[11px]">
+            Chuỗi dự phòng đang bật:
+          </span>
+          {providers.fallbacks.map((fb, idx) => (
+            <span
+              key={`${fb.provider}-${fb.model || idx}`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-elevated px-2.5 py-1 text-ink-primary"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-tone-success" />
+              <span>{fb.provider}</span>
+              {fb.model ? <span className="font-mono text-ink-muted">({fb.model})</span> : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       <div className="flex items-center gap-2 rounded-xl border border-tone-success/30 bg-tone-success-soft px-4 py-2.5 text-xs text-tone-success-text">
         <ShieldCheck className="h-4 w-4 shrink-0" />
@@ -212,7 +260,7 @@ export default function Settings() {
             type="text"
             value={form.market_topic}
             onChange={(e) => setForm((prev) => ({ ...prev, market_topic: e.target.value }))}
-            placeholder="VD: Smartphone marketing campaigns in Vietnam"
+            placeholder="VD: Chiến dịch marketing smartphone tại Việt Nam"
             className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-accent focus:outline-none"
           />
         </div>

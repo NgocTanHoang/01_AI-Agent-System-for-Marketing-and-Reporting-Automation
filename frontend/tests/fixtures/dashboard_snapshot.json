@@ -287,66 +287,48 @@
     },
     "channel_performance": {
       "chart_type": "radar",
-      "title": "Channel Performance",
+      "title": "Hiệu quả kênh",
       "labels": [
-        "KOL Partnership",
-        "KOL Partnership",
         "Google Search",
         "YouTube",
-        "TikTok",
-        "YouTube",
-        "TikTok",
         "Facebook",
+        "TikTok",
         "KOL Partnership",
-        "Instagram",
-        "Google Search",
-        "Instagram",
-        "YouTube",
-        "Facebook"
+        "Retail Activation",
+        "Affiliate",
+        "Instagram"
       ],
       "datasets": [
         {
-          "label": "ROI",
+          "label": "ROI (Proxy)",
           "data": [
-            260.14,
-            253.68,
-            433.86,
-            192.61,
-            358.06,
-            124.13,
-            124.15,
-            836.16,
-            397.65,
-            439.16,
-            109.14,
-            139.21,
-            293.06,
-            1280.32
+            14.19,
+            12.57,
+            11.71,
+            10.32,
+            11.1,
+            11.68,
+            13.8,
+            32.97
           ],
           "borderColor": "#818cf8"
         },
         {
-          "label": "Conversions",
+          "label": "Chuyển đổi",
           "data": [
-            14698,
-            20929,
-            21693,
-            12616,
-            19514,
-            11358,
-            5773,
-            42644,
-            22666,
-            37987,
-            4693,
-            13364,
-            22126,
-            32008
+            20418,
+            16279,
+            15878,
+            13857,
+            13653,
+            8239,
+            3325,
+            955
           ],
           "borderColor": "#c084fc"
         }
       ],
-      "meta": {}
+      "meta": { "channel_count": 8 }
     }
   },
   "agent_status": [

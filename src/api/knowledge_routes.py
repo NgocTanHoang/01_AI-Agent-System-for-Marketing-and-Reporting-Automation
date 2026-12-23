@@ -258,13 +258,16 @@ def create_knowledge_router(
             tmp_file = Path(td) / safe_name
             tmp_file.write_bytes(raw_bytes)
 
-            meta_override = SourceMetadataInput(
-                knowledge_type=KnowledgeType(knowledge_type) if knowledge_type else None,
-                domain=MarketingDomain(domain) if domain else None,
-                source_tier=KnowledgeSourceTier(source_tier),
-                origin_category=KnowledgeOriginCategory(origin_category),
-                reliability_level=ReliabilityLevel(reliability_level),
-            )
+            try:
+                meta_override = SourceMetadataInput(
+                    knowledge_type=KnowledgeType(knowledge_type) if knowledge_type else None,
+                    domain=MarketingDomain(domain) if domain else None,
+                    source_tier=KnowledgeSourceTier(source_tier),
+                    origin_category=KnowledgeOriginCategory(origin_category),
+                    reliability_level=ReliabilityLevel(reliability_level),
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"Invalid metadata value: {exc}") from exc
             ingestor = KnowledgeIngestionPipeline()
             raw_doc = ingestor.extract(tmp_file)
             norm_doc = ingestor.normalize(raw_doc)

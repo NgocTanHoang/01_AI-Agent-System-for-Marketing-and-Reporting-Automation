@@ -4,6 +4,8 @@ import os
 import re
 import sqlite3
 import time
+from contextlib import closing
+from pathlib import Path
 from typing import Optional
 
 from ddgs import DDGS
@@ -72,7 +74,10 @@ def sanitize_vietnamese_text(text: str, db_path: Optional[str] = None) -> str:
 
                 db_path = str(DATABASE_PATH)
 
-            with sqlite3.connect(db_path) as conn:
+            db_uri = f"{Path(db_path).resolve().as_uri()}?mode=ro"
+            with closing(sqlite3.connect(db_uri, uri=True, timeout=5.0)) as conn:
+                conn.execute("PRAGMA busy_timeout = 5000")
+                conn.execute("PRAGMA query_only = ON")
                 cur = conn.cursor()
                 cur.execute("SELECT model_name FROM sales GROUP BY model_name ORDER BY SUM(units_sold) DESC LIMIT 1")
                 top_model = cur.fetchone()

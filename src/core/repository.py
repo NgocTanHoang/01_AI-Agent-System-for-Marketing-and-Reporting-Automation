@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import time
 from contextlib import closing
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -79,8 +80,11 @@ class DatabaseTool:
         self.runs_dir.mkdir(parents=True, exist_ok=True)
         self._ensure_indexes()
 
+    _SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
     def _apply_connection_pragmas(self, conn: sqlite3.Connection, read_only: bool) -> None:
         conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        conn.execute("PRAGMA foreign_keys = ON")
         if not read_only:
             if SQLITE_ENABLE_WAL:
                 conn.execute("PRAGMA journal_mode = WAL")
@@ -104,7 +108,31 @@ class DatabaseTool:
     def _ensure_indexes(self) -> None:
         if not self.db_path.exists():
             return
-        with self._connect() as conn:
+        expected_names = {
+            "idx_sales_campaign_id",
+            "idx_sales_model_region",
+            "idx_sales_launch_date",
+            "idx_campaigns_channel_roi",
+            "idx_campaigns_date_range",
+            "idx_sales_performance_month_model",
+            "idx_sentiment_keyword_mentions",
+            "idx_competitor_model_price",
+        }
+        try:
+            with closing(self._connect(read_only=True)) as ro_conn:
+                jm_row = ro_conn.execute("PRAGMA journal_mode").fetchone()
+                jm = str(jm_row[0]).lower() if jm_row is not None else ""
+                existing: set[str] = set()
+                for table in self.REQUIRED_TABLES:
+                    for row in ro_conn.execute(f"PRAGMA index_list({table})").fetchall():
+                        existing.add(str(row["name"]))
+            wal_ok = (not SQLITE_ENABLE_WAL) or (jm == "wal")
+            if wal_ok and expected_names.issubset(existing):
+                return
+        except sqlite3.Error:
+            pass
+
+        with closing(self._connect()) as conn:
             for statement in self.RECOMMENDED_INDEXES:
                 try:
                     conn.execute(statement)
@@ -149,11 +177,11 @@ class DatabaseTool:
         return [f"Missing required table: {name}" for name in missing]
 
     def fetch_rows(self, query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-        with self._connect(read_only=True) as conn:
+        with closing(self._connect(read_only=True)) as conn:
             return [dict(row) for row in conn.execute(query, params).fetchall()]
 
     def fetch_one(self, query: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
-        with self._connect(read_only=True) as conn:
+        with closing(self._connect(read_only=True)) as conn:
             row = conn.execute(query, params).fetchone()
         return dict(row) if row else None
 
@@ -186,14 +214,33 @@ class DatabaseTool:
 
         return normalized
 
-    def execute_safe_query(self, query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+    def execute_safe_query(
+        self,
+        query: str,
+        params: tuple[Any, ...] = (),
+        *,
+        timeout_seconds: float = 5.0,
+    ) -> list[dict[str, Any]]:
         validated = self.validate_dynamic_query(query)
-        with self._connect(read_only=True) as conn:
-            return [dict(row) for row in conn.execute(validated, params).fetchall()]
+        deadline = time.monotonic() + max(timeout_seconds, 0.01)
+
+        def _progress_abort() -> int:
+            return 1 if time.monotonic() > deadline else 0
+
+        with closing(self._connect(read_only=True)) as conn:
+            conn.set_progress_handler(_progress_abort, 5000)
+            try:
+                return [dict(row) for row in conn.execute(validated, params).fetchall()]
+            except sqlite3.OperationalError as exc:
+                if "interrupted" in str(exc).lower():
+                    raise ValueError("SQL query exceeded execution timeout.") from exc
+                raise
+            finally:
+                conn.set_progress_handler(None, 0)
 
     def list_indexes(self) -> dict[str, list[str]]:
         output: dict[str, list[str]] = {}
-        with self._connect(read_only=True) as conn:
+        with closing(self._connect(read_only=True)) as conn:
             for table in sorted(self.REQUIRED_TABLES):
                 rows = conn.execute(f"PRAGMA index_list({table})").fetchall()
                 output[table] = [row["name"] for row in rows]
@@ -217,7 +264,7 @@ class DatabaseTool:
 
     def schema_reference(self) -> dict[str, list[str]]:
         output: dict[str, list[str]] = {}
-        with self._connect(read_only=True) as conn:
+        with closing(self._connect(read_only=True)) as conn:
             for table in sorted(self.REQUIRED_TABLES):
                 rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
                 output[table] = [row["name"] for row in rows]
@@ -267,15 +314,31 @@ class DatabaseTool:
             "snapshot_time": datetime.utcnow().isoformat(),
         }
 
+    def _safe_run_artifact_path(self, run_id: str, suffix: str) -> Path | None:
+        rid = str(run_id or "").strip()
+        if not rid or ".." in rid or "/" in rid or "\\" in rid or "\x00" in rid:
+            return None
+        if not self._SAFE_RUN_ID_RE.fullmatch(rid):
+            return None
+        runs_root = self.runs_dir.resolve()
+        candidate = (self.runs_dir / f"{rid}{suffix}").resolve()
+        if not candidate.is_relative_to(runs_root):
+            return None
+        return candidate
+
     def load_dashboard_artifact(self, run_id: str) -> dict[str, Any] | None:
-        dashboard_path = self.runs_dir / f"{run_id}_dashboard.json"
+        dashboard_path = self._safe_run_artifact_path(run_id, "_dashboard.json")
+        if dashboard_path is None:
+            return None
         try:
             return json.loads(dashboard_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return None
 
     def load_agent_logs(self, run_id: str) -> list[dict[str, Any]]:
-        logs_path = self.runs_dir / f"{run_id}_agent_logs.json"
+        logs_path = self._safe_run_artifact_path(run_id, "_agent_logs.json")
+        if logs_path is None:
+            return []
         try:
             records = json.loads(logs_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):

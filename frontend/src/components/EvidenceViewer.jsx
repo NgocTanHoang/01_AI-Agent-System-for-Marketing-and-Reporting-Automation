@@ -1,13 +1,20 @@
 import { useState } from "react"
 import { BookOpen, ChevronDown, ChevronRight, ShieldCheck, AlertCircle } from "lucide-react"
 
-export default function EvidenceViewer({ citations = [], retrievalTrace = null }) {
+export default function EvidenceViewer({ citations = [], retrievalTrace = null, highlightedCitationId = "" }) {
   const [expandedId, setExpandedId] = useState(null)
   const [showAll, setShowAll] = useState(false)
 
   if (!citations.length && !retrievalTrace) {
     return null
   }
+
+  const highlightedIndex = highlightedCitationId
+    ? citations.findIndex((c) => c.citation_id === highlightedCitationId)
+    : -1
+  const effectiveShowAll = showAll || highlightedIndex >= 5
+  const activeExpandedId = expandedId !== null ? expandedId : highlightedCitationId || null
+  const visibleCitations = effectiveShowAll ? citations : citations.slice(0, 5)
 
   return (
     <section
@@ -42,20 +49,29 @@ export default function EvidenceViewer({ citations = [], retrievalTrace = null }
 
       {citations.length ? (
         <div className="mt-3 space-y-2">
-          {(showAll ? citations : citations.slice(0, 5)).map((cit) => {
-            const isOpen = expandedId === cit.citation_id
+          {visibleCitations.map((cit, idx) => {
+            const isOpen = activeExpandedId === cit.citation_id
+            const isHighlighted = Boolean(highlightedCitationId && cit.citation_id === highlightedCitationId)
             return (
               <div
                 key={cit.citation_id}
-                className="rounded-lg border border-line bg-elevated p-3 transition-colors motion-reduce:transition-none"
+                data-citation-card={cit.citation_id}
+                className={`rounded-lg border p-3 transition-colors motion-reduce:transition-none ${
+                  isHighlighted
+                    ? "border-accent bg-accent-soft/40 ring-1 ring-accent/30"
+                    : "border-line bg-elevated"
+                }`}
               >
                 <button
                   type="button"
-                  onClick={() => setExpandedId(isOpen ? null : cit.citation_id)}
+                  onClick={() => setExpandedId(isOpen ? "" : cit.citation_id)}
                   className="flex w-full items-center justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-md"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-text">
+                        [{idx + 1}]
+                      </span>
                       <span className="font-mono text-[11px] font-semibold text-accent-text">
                         {cit.citation_id}
                       </span>
@@ -110,7 +126,7 @@ export default function EvidenceViewer({ citations = [], retrievalTrace = null }
               onClick={() => setShowAll((prev) => !prev)}
               className="w-full rounded-lg border border-line bg-elevated px-3 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface hover:text-ink-primary motion-reduce:transition-none"
             >
-              {showAll ? "Thu gọn danh sách trích dẫn" : `Xem thêm ${citations.length - 5} trích dẫn`}
+              {effectiveShowAll ? "Thu gọn danh sách trích dẫn" : `Xem thêm ${citations.length - 5} trích dẫn`}
             </button>
           ) : null}
         </div>

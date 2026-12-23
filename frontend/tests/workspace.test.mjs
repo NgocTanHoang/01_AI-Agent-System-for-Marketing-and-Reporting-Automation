@@ -4,6 +4,7 @@ import test from "node:test"
 import { chromium } from "playwright"
 import { preview } from "vite"
 import { cleanAssistantMarkdown, sanitizeTelemetryMessage } from "../src/utils/textSanitizers.js"
+import { normalizeRadarChartData } from "../src/utils/chartHelpers.js"
 
 import { formatLocalDateTime } from "../src/utils/dates.js"
 
@@ -31,6 +32,25 @@ test("chat and telemetry preserve prose while removing internal output", () => {
   const visible = "Dữ liệu dùng để kiểm tra giao diện."
   assert.equal(cleanAssistantMarkdown(internalOutput), visible)
   assert.equal(sanitizeTelemetryMessage(internalOutput), visible)
+})
+
+test("normalizeRadarChartData deduplicates repeated channel spokes and localizes labels", () => {
+  const raw = {
+    chart_type: "radar",
+    title: "Channel Performance",
+    labels: ["YouTube", "YouTube", "TikTok", "KOL Partnership", "KOL Partnership"],
+    datasets: [
+      { label: "ROI", data: [10, 20, 12, 8, 12] },
+      { label: "Conversions", data: [100, 150, 200, 50, 75] },
+    ],
+  }
+  const normalized = normalizeRadarChartData(raw)
+  assert.equal(normalized.title, "Hiệu quả kênh")
+  assert.deepEqual(normalized.labels, ["YouTube", "TikTok", "KOL Partnership"])
+  assert.equal(normalized.datasets[0].label, "ROI (Proxy)")
+  assert.deepEqual(normalized.datasets[0].data, [15, 12, 10])
+  assert.equal(normalized.datasets[1].label, "Chuyển đổi")
+  assert.deepEqual(normalized.datasets[1].data, [250, 200, 125])
 })
 
 test("workspace and dashboard fit the supported laptop viewports", async () => {

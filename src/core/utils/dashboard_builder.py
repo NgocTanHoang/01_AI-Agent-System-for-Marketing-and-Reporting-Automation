@@ -197,12 +197,25 @@ def build_dashboard(
         },
     }
 
+    normalized_recs: list[Any] = []
+    conf_map = {"high": "Cao", "medium-high": "Trung bình - Cao", "medium high": "Trung bình - Cao", "medium": "Trung bình", "low": "Thấp"}
+    for rec in recommendations or []:
+        if hasattr(rec, "model_copy"):
+            raw_conf = str(getattr(rec, "confidence_level", "") or "").strip()
+            vi_conf = conf_map.get(raw_conf.lower(), raw_conf)
+            normalized_recs.append(rec.model_copy(update={"confidence_level": vi_conf}))
+        elif isinstance(rec, dict):
+            raw_conf = str(rec.get("confidence_level") or "").strip()
+            normalized_recs.append({**rec, "confidence_level": conf_map.get(raw_conf.lower(), raw_conf)})
+        else:
+            normalized_recs.append(rec)
+
     return DashboardData(
         kpi_cards=build_kpi_cards(metrics),
         charts=charts,
         agent_status=agent_status,
         insights=insights,
-        recommendations=recommendations,
+        recommendations=normalized_recs,
         last_run={
             "run_id": run_id,
             "status": pipeline_status,

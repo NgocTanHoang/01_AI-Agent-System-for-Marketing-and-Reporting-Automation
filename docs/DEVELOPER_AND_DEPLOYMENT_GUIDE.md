@@ -83,3 +83,9 @@ Restore only to an empty destination. Restore checks hashes first and can replac
 ## Docker Compose
 
 Use the [Compose instructions](../infra/README.md) in a dedicated checkout with an ignored `.env`. The stack mounts host `data/` and `logs/` and exposes host ports 80 and 8000. Restrict network access before starting it. The production override adjusts environment and restart behavior. Provide TLS, access control, off-host backups, monitoring and restore tests separately. See [known limitations](KNOWN_LIMITATIONS.md).
+
+## Netlify frontend
+
+Deploy FastAPI on a reachable HTTPS host and verify that its `/api/health` returns JSON. In Netlify, set the build-scoped `BACKEND_ORIGIN` variable to the FastAPI origin without a path. The Netlify build writes an `/api/*` proxy rule ahead of the React fallback. The browser can keep using the Netlify URL for both the interface and the API.
+
+After the deploy, check `/api/health` on the Netlify site and open the KPI dashboard. An empty backend needs a completed analysis run before its KPI cards can display values.

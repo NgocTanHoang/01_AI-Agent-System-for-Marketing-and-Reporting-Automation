@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
 from src.config import (
     APP_VERSION,
@@ -27,9 +27,11 @@ from src.config import (
     validate_runtime_environment,
 )
 from src.init_db import init_db
+from src.memory import list_run_history_records
 from src.api import create_knowledge_router, create_runs_router, create_settings_router
 from src.api.security import SlidingWindowRateLimiter, sanitize_error_detail
 from src.core.pipeline import CorePipelineService
+from src.core.pdf_report import build_executive_pdf
 from src.core.repository import DatabaseTool
 from src.core.schemas import HealthPayload, PipelineRunRequest, PipelineRunResponse
 from src.core.utils.redaction import redact_sensitive_text, sanitize_structured_payload
@@ -353,17 +355,82 @@ async def dashboard_data(run_id: str | None = None) -> dict:
     return PIPELINE.get_dashboard_data(run_id=run_id)
 
 
+def _build_run_query_map() -> dict[str, str]:
+    try:
+        rows = list_run_history_records(limit=200, db_path=PIPELINE.memory_db_path)
+    except Exception:
+        return {}
+    mapping: dict[str, str] = {}
+    for row in rows:
+        rid = str(row.get("run_id") or "").strip()
+        text = str(row.get("user_query") or row.get("market_topic") or "").strip()
+        if rid and text and rid not in mapping:
+            mapping[rid] = text
+    return mapping
+
+
+def _enrich_report_record(record: dict[str, Any], query_by_run: dict[str, str]) -> dict[str, Any]:
+    run_id = str(record.get("run_id") or "").strip()
+    query_text = query_by_run.get(run_id, "")
+    if not query_text and run_id:
+        dash = REPOSITORY.load_dashboard_artifact(run_id)
+        if isinstance(dash, dict):
+            route_trace = dash.get("route_trace") or {}
+            query_text = str(route_trace.get("user_query") or "").strip()
+    if query_text:
+        return {**record, "user_query": query_text, "title": query_text}
+    return record
+
+
 @app.get("/api/reports")
 async def list_reports() -> dict[str, list[dict]]:
-    return {"reports": REPOSITORY.list_reports()}
+    query_by_run = _build_run_query_map()
+    enriched = [_enrich_report_record(record, query_by_run) for record in REPOSITORY.list_reports()]
+    return {"reports": enriched}
+
+
+def _validate_safe_report_id(report_id: str) -> str:
+    rid = str(report_id or "").strip()
+    if not rid or ".." in rid or "/" in rid or "\\" in rid or "\x00" in rid:
+        raise HTTPException(status_code=400, detail="Invalid report_id.")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,160}", rid):
+        raise HTTPException(status_code=400, detail="Invalid report_id.")
+    return rid
 
 
 @app.get("/api/report/{report_id}")
 async def get_report(report_id: str) -> dict:
-    report = REPOSITORY.get_report(report_id)
+    safe_id = _validate_safe_report_id(report_id)
+    report = REPOSITORY.get_report(safe_id)
     if not report:
         raise HTTPException(status_code=404, detail="Report not found.")
-    return report
+    return _enrich_report_record(report, _build_run_query_map())
+
+
+@app.get("/api/report/{report_id}/pdf")
+async def export_report_pdf(report_id: str) -> Response:
+    safe_id = _validate_safe_report_id(report_id)
+    report = REPOSITORY.get_report(safe_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found.")
+    enriched = _enrich_report_record(report, _build_run_query_map())
+    run_id = str(enriched.get("run_id") or "")
+    dashboard = REPOSITORY.load_dashboard_artifact(run_id) if run_id else None
+    if dashboard is None:
+        dashboard = PIPELINE.get_dashboard_data(run_id=run_id or None)
+    pdf_bytes = build_executive_pdf(
+        report_record=enriched,
+        dashboard_data=dashboard,
+        repository=REPOSITORY,
+        pipeline=PIPELINE,
+    )
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(enriched.get("id") or "report")).strip("-") or "report"
+    filename = f"bao-cao-{safe_slug[:48]}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/api/model-info")

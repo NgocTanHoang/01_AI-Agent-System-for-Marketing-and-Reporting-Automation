@@ -199,9 +199,9 @@ class MetricsTool:
         }
 
         product_focus_recommendation = (
-            f"Scale {best_product[0]} as the hero SKU and remediate {worst_product[0]} with channel-specific pricing or bundling."
+            f"Đẩy mạnh {best_product[0]} làm SKU chủ lực và cải thiện {worst_product[0]} bằng chính sách giá hoặc gói ưu đãi theo kênh."
             if best_product[0] != "N/A"
-            else "No product recommendation is available because sales data is missing."
+            else "Chưa có đề xuất trọng tâm sản phẩm do thiếu dữ liệu bán hàng."
         )
 
         registry_definitions, registry_unavailable = self._build_registry_metadata()

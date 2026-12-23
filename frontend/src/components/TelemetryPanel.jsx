@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { BookOpen, Bot, CheckCircle2, ChevronDown, Database, Wrench, X } from "lucide-react"
+import { BookOpen, Bot, CheckCircle2, ChevronDown, Database, MinusCircle, Wrench, X } from "lucide-react"
 import EvidenceViewer from "./EvidenceViewer"
 import { sanitizeTelemetryMessage } from "../utils/textSanitizers"
 
@@ -28,32 +28,93 @@ function formatRouteLabel(route) {
 function buildProcessSteps(status, routeTrace) {
   const currentStatus = status?.status || "IDLE"
   const agents = status?.agent_status || []
-  const completedAgents = agents.filter((agent) => agent.status === "completed").length
-  const runningAgents = agents.filter((agent) => agent.status === "running").length
-  const routeDone = Boolean(routeTrace?.route)
+  const route = routeTrace?.route
+  const hasAnySession = Boolean(status || route)
+
+  if (!hasAnySession) {
+    return [
+      { key: "planning", label: "Planning", percent: 0, state: "pending" },
+      { key: "retrieving", label: "Retrieving", percent: 0, state: "pending" },
+      { key: "calculating", label: "Calculating", percent: 0, state: "pending" },
+      { key: "analyzing", label: "Analyzing", percent: 0, state: "pending" },
+      { key: "synthesizing", label: "Synthesizing", percent: 0, state: "pending" },
+      { key: "completed", label: "Completed", percent: 0, state: "pending" },
+    ]
+  }
+
+  const routeDone = Boolean(route)
   const evidenceReady = Boolean(routeTrace?.sql_evidence || routeTrace?.vector_evidence)
-  const calcDone = Boolean(
-    routeTrace?.tool_executions?.some((t) => t.tool_name === "compute_metrics" && t.ok) || evidenceReady,
-  )
+  const hasMetricsTool = Boolean(routeTrace?.tool_executions?.some((t) => t.tool_name === "compute_metrics" && t.ok))
+  const calcSkipped = route === "vector" && !hasMetricsTool && !routeTrace?.sql_evidence
+  const calcDone = !calcSkipped && (hasMetricsTool || Boolean(routeTrace?.sql_evidence))
+
   const synthAgent = agents.find((a) => a.name === "Insight Synthesizer Agent")
-  const synthesisReady = synthAgent?.status === "completed" || completedAgents >= 6
-  const reportReady = currentStatus === "COMPLETED"
+  const analysisAgents = agents.filter((a) => a.name !== "Insight Synthesizer Agent")
+  const nonSkippedAnalysis = analysisAgents.filter((a) => a.status !== "skipped")
+  const completedAnalysis = nonSkippedAnalysis.filter((a) => a.status === "completed")
+  const runningAnalysis = nonSkippedAnalysis.filter((a) => a.status === "running")
+  const allAnalysisSkipped = analysisAgents.length > 0 && nonSkippedAnalysis.length === 0
+
+  let analyzingStep
+  if (allAnalysisSkipped) {
+    analyzingStep = { key: "analyzing", label: "Analyzing", percent: 0, state: "skipped" }
+  } else if (
+    (nonSkippedAnalysis.length > 0 && completedAnalysis.length === nonSkippedAnalysis.length) ||
+    synthAgent?.status === "running" ||
+    synthAgent?.status === "completed" ||
+    currentStatus === "COMPLETED"
+  ) {
+    analyzingStep = { key: "analyzing", label: "Analyzing", percent: 100, state: "completed" }
+  } else if (runningAnalysis.length > 0 || completedAnalysis.length > 0) {
+    const ratio = nonSkippedAnalysis.length > 0 ? Math.round((completedAnalysis.length / nonSkippedAnalysis.length) * 100) : 50
+    analyzingStep = { key: "analyzing", label: "Analyzing", percent: Math.max(35, Math.min(90, ratio)), state: "running" }
+  } else {
+    analyzingStep = { key: "analyzing", label: "Analyzing", percent: 0, state: "pending" }
+  }
+
+  let calcStep
+  if (calcSkipped) {
+    calcStep = { key: "calculating", label: "Calculating", percent: 0, state: "skipped" }
+  } else if (calcDone) {
+    calcStep = { key: "calculating", label: "Calculating", percent: 100, state: "completed" }
+  } else if (evidenceReady && currentStatus === "RUNNING") {
+    calcStep = { key: "calculating", label: "Calculating", percent: 45, state: "running" }
+  } else {
+    calcStep = { key: "calculating", label: "Calculating", percent: 0, state: "pending" }
+  }
+
+  const synthDone = synthAgent?.status === "completed" || currentStatus === "COMPLETED"
+  const synthRunning = !synthDone && synthAgent?.status === "running"
+  const synthStep = synthDone
+    ? { key: "synthesizing", label: "Synthesizing", percent: 100, state: "completed" }
+    : synthRunning
+      ? { key: "synthesizing", label: "Synthesizing", percent: 50, state: "running" }
+      : { key: "synthesizing", label: "Synthesizing", percent: 0, state: "pending" }
+
+  const completedStep =
+    currentStatus === "COMPLETED"
+      ? { key: "completed", label: "Completed", percent: 100, state: "completed" }
+      : currentStatus === "FAILED"
+        ? { key: "completed", label: "Failed", percent: 100, state: "failed" }
+        : { key: "completed", label: "Completed", percent: 0, state: "pending" }
 
   return [
-    { key: "planning", label: "Planning", percent: routeDone ? 100 : currentStatus === "RUNNING" ? 25 : 0 },
-    { key: "retrieving", label: "Retrieving", percent: evidenceReady ? 100 : routeDone ? 50 : 0 },
-    { key: "analyzing", label: "Analyzing", percent: completedAgents >= 1 ? 100 : runningAgents > 0 ? 55 : 0 },
-    { key: "calculating", label: "Calculating", percent: calcDone ? 100 : currentStatus === "RUNNING" ? 40 : 0 },
     {
-      key: "synthesizing",
-      label: "Synthesizing",
-      percent: synthesisReady ? 100 : completedAgents > 0 ? Math.min(90, Math.round((completedAgents / 6) * 100)) : 0,
+      key: "planning",
+      label: "Planning",
+      percent: routeDone ? 100 : currentStatus === "RUNNING" ? 30 : 0,
+      state: routeDone ? "completed" : currentStatus === "RUNNING" ? "running" : "pending",
     },
     {
-      key: "completed",
-      label: currentStatus === "FAILED" ? "Failed" : "Completed",
-      percent: reportReady ? 100 : currentStatus === "FAILED" ? 100 : currentStatus === "RUNNING" ? 15 : 0,
+      key: "retrieving",
+      label: "Retrieving",
+      percent: evidenceReady ? 100 : routeDone && currentStatus === "RUNNING" ? 50 : 0,
+      state: evidenceReady ? "completed" : routeDone && currentStatus === "RUNNING" ? "running" : "pending",
     },
+    calcStep,
+    analyzingStep,
+    synthStep,
+    completedStep,
   ]
 }
 
@@ -181,6 +242,7 @@ function TelemetryPanel({
   logs,
   citations = [],
   retrievalTrace = null,
+  highlightedCitationId = "",
   busy,
   width,
   activeTab = "citations",
@@ -188,7 +250,10 @@ function TelemetryPanel({
   onClose,
 }) {
   const processSteps = useMemo(() => buildProcessSteps(status, routeTrace), [status, routeTrace])
-  const progressPercent = Math.round(processSteps.reduce((sum, step) => sum + step.percent, 0) / processSteps.length)
+  const activeSteps = processSteps.filter((step) => step.state !== "skipped")
+  const progressPercent = activeSteps.length
+    ? Math.round(activeSteps.reduce((sum, step) => sum + step.percent, 0) / activeSteps.length)
+    : 0
   const agents = status?.agent_status || []
   const toolExecutions = routeTrace?.tool_executions || []
   const reasoningLogs = (logs || []).filter((entry) => entry.status === "reasoning")
@@ -230,14 +295,14 @@ function TelemetryPanel({
             role="tab"
             aria-selected={activeTab === "citations"}
             onClick={() => onTabChange?.("citations")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors motion-reduce:transition-none ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors motion-reduce:transition-none ${
               activeTab === "citations"
                 ? "bg-surface text-ink-primary shadow-sm border border-line"
                 : "text-ink-secondary hover:text-ink-primary"
             }`}
           >
             <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Nguồn & Trích dẫn</span>
+            <span>Nguồn</span>
             {citations.length > 0 ? (
               <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent-text tabular-nums">
                 {citations.length}
@@ -250,14 +315,14 @@ function TelemetryPanel({
             role="tab"
             aria-selected={activeTab === "agents"}
             onClick={() => onTabChange?.("agents")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors motion-reduce:transition-none ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors motion-reduce:transition-none ${
               activeTab === "agents"
                 ? "bg-surface text-ink-primary shadow-sm border border-line"
                 : "text-ink-secondary hover:text-ink-primary"
             }`}
           >
             <Bot className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Nhật ký Tác nhân</span>
+            <span>Tác nhân</span>
           </button>
         </div>
       </div>
@@ -271,7 +336,11 @@ function TelemetryPanel({
             </div>
 
             {citations.length > 0 || retrievalTrace ? (
-              <EvidenceViewer citations={citations} retrievalTrace={retrievalTrace} />
+              <EvidenceViewer
+                citations={citations}
+                retrievalTrace={retrievalTrace}
+                highlightedCitationId={highlightedCitationId}
+              />
             ) : null}
 
             {routeTrace?.sql_query ? (
@@ -309,8 +378,7 @@ function TelemetryPanel({
 
             {!citations.length && !retrievalTrace && !routeTrace?.sql_query && !vectorSources.length ? (
               <div className="rounded-xl border border-dashed border-line bg-elevated/50 p-5 text-center text-xs text-ink-muted leading-relaxed">
-                Gửi yêu cầu hoặc chọn một phiên phân tích để kiểm tra nguồn dữ liệu, mã trích dẫn <code>[CIT:...]</code>{" "}
-                và độ trễ truy xuất.
+                Gửi câu hỏi hoặc chọn một phiên phân tích để kiểm tra nguồn tài liệu, trích dẫn và thời gian truy xuất.
               </div>
             ) : null}
           </>
@@ -323,11 +391,17 @@ function TelemetryPanel({
               </div>
               <div className="space-y-2.5">
                 {processSteps.map((step, idx) => (
-                  <div key={step.key}>
+                  <div key={step.key} data-process-step={step.key} data-step-state={step.state}>
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-medium text-ink-secondary flex items-center gap-2">
-                        {step.percent === 100 ? (
+                      <span
+                        className={`text-xs font-medium flex items-center gap-2 ${
+                          step.state === "skipped" ? "text-ink-muted" : "text-ink-secondary"
+                        }`}
+                      >
+                        {step.state === "completed" ? (
                           <CheckCircle2 className="w-3.5 h-3.5 text-tone-success" />
+                        ) : step.state === "skipped" ? (
+                          <MinusCircle className="w-3.5 h-3.5 text-ink-muted" />
                         ) : (
                           <span className="text-[10px] text-ink-muted font-semibold w-3.5 text-center tabular-nums">
                             {idx + 1}
@@ -335,14 +409,22 @@ function TelemetryPanel({
                         )}
                         {step.label}
                       </span>
-                      <span className="text-[11px] font-medium text-ink-muted tabular-nums">{step.percent}%</span>
+                      <span className="text-[11px] font-medium text-ink-muted tabular-nums">
+                        {step.state === "skipped" ? "Bỏ qua" : `${step.percent}%`}
+                      </span>
                     </div>
                     <div className="w-full bg-elevated h-1.5 rounded-full overflow-hidden">
                       <div
                         className={`h-full transition-all duration-300 rounded-full motion-reduce:transition-none ${
-                          step.percent === 100 ? "bg-tone-success" : "bg-accent"
+                          step.state === "completed"
+                            ? "bg-tone-success"
+                            : step.state === "failed"
+                              ? "bg-tone-danger"
+                              : step.state === "skipped"
+                                ? "bg-line"
+                                : "bg-accent"
                         }`}
-                        style={{ width: `${step.percent}%` }}
+                        style={{ width: step.state === "skipped" ? "100%" : `${step.percent}%` }}
                       />
                     </div>
                   </div>
@@ -407,8 +489,20 @@ function TelemetryPanel({
                             {agent.provider || "n/a"} / {agent.model || "n/a"} • {agent.latency_ms ?? 0} ms
                           </p>
                         </div>
-                        <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold uppercase text-accent-text">
-                          {agent.status}
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                            agent.status === "skipped"
+                              ? "bg-elevated border border-line text-ink-muted"
+                              : agent.status === "completed"
+                                ? "bg-tone-success-soft text-tone-success-text"
+                                : agent.status === "running"
+                                  ? "bg-tone-warning-soft text-tone-warning-text"
+                                  : agent.status === "failed"
+                                    ? "bg-tone-danger-soft text-tone-danger-text"
+                                    : "bg-accent-soft text-accent-text"
+                          }`}
+                        >
+                          {agent.status === "skipped" ? "SKIPPED · Bỏ qua" : agent.status}
                         </span>
                       </div>
                       {bulletLines(agent.summary).length ? (

@@ -1,13 +1,13 @@
-import { formatLocalDateTime } from "./utils/dates"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Link, useLocation } from "react-router-dom"
+import { useLocation } from "react-router-dom"
 import { marked } from "marked"
 import {
   Activity,
   BarChart3,
   BookOpen,
   Bot,
-  PanelLeft,
+  ChevronLeft,
+  History,
   PanelRight,
   PenTool,
   Pin,
@@ -16,14 +16,13 @@ import {
   RotateCcw,
   Search,
   Send,
-  Settings as SettingsIcon,
   Target,
   TrendingUp,
 } from "lucide-react"
 import { api, buildStreamUrl } from "./api/api"
 import { sanitizeHtml } from "./utils/sanitizeHtml"
 import { resolveActualModelInfo } from "./utils/formatters"
-import { cleanAssistantMarkdown } from "./utils/textSanitizers"
+import { cleanAssistantMarkdown, replaceCitationMarkersInHtml } from "./utils/textSanitizers"
 import {
   LEFT_MAX_WIDTH,
   LEFT_MIN_WIDTH,
@@ -72,15 +71,46 @@ const BUSINESS_TASK_CARDS = [
 const CHAT_PLACEHOLDER =
   "Đặt câu hỏi kinh doanh, tra cứu brand guideline hoặc yêu cầu lập báo cáo..."
 
-function parseMarkdown(content) {
+function formatCompactRunTime(value) {
+  if (!value) return ""
+  const raw = String(value).trim()
+  let parsed
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(raw)) {
+    parsed = new Date(`${raw.replace(" ", "T")}Z`)
+  } else {
+    parsed = new Date(raw)
+  }
+  if (Number.isNaN(parsed.getTime())) return ""
+  return parsed.toLocaleString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    hourCycle: "h23",
+  })
+}
+
+
+function parseMarkdown(content, citations = []) {
   const cleaned = cleanAssistantMarkdown(content)
   if (!cleaned) return ""
-  return sanitizeHtml(marked.parse(cleaned))
+  const html = sanitizeHtml(marked.parse(cleaned))
+  return replaceCitationMarkersInHtml(html, citations)
 }
 
 
 function ChatBubble({ message, onOpenCitations, onOpenAgents }) {
-  const rendered = useMemo(() => parseMarkdown(message.markdown), [message.markdown])
+  const rendered = useMemo(
+    () => parseMarkdown(message.markdown, message.citations),
+    [message.markdown, message.citations],
+  )
+
+  const handleMarkdownClick = (event) => {
+    const btn = event.target?.closest?.("button[data-citation-id]")
+    if (!btn) return
+    const cid = btn.getAttribute("data-citation-id") || ""
+    onOpenCitations?.(message, cid)
+  }
 
   if (message.role === "user") {
     return (
@@ -117,7 +147,11 @@ function ChatBubble({ message, onOpenCitations, onOpenAgents }) {
         {message.abstention ? <AbstentionBanner abstention={message.abstention} /> : null}
 
         {rendered ? (
-          <div className="report-preview markdown-prose" dangerouslySetInnerHTML={{ __html: rendered }} />
+          <div
+            className="report-preview markdown-prose"
+            onClick={handleMarkdownClick}
+            dangerouslySetInnerHTML={{ __html: rendered }}
+          />
         ) : null}
 
         {!isThinking ? (
@@ -148,10 +182,12 @@ function ChatBubble({ message, onOpenCitations, onOpenAgents }) {
 function SessionSidebar({
   width,
   recentRuns = [],
+  loading = false,
   activeRunId,
   onNewSession,
   onReopenRun,
   onTogglePin,
+  onClose,
 }) {
   const [searchQuery, setSearchQuery] = useState("")
 
@@ -171,7 +207,7 @@ function SessionSidebar({
   const renderRunItem = (run) => {
     const isActive = activeRunId && activeRunId === run.run_id
     const title = run.user_query?.trim() || `Phiên phân tích #${run.run_id}`
-    const timeLabel = formatLocalDateTime(run.timestamp || run.completed_at || run.started_at)
+    const timeLabel = formatCompactRunTime(run.timestamp || run.completed_at || run.started_at)
 
     return (
       <div
@@ -188,9 +224,9 @@ function SessionSidebar({
           className="flex-1 min-w-0 text-left"
         >
           <p className="text-xs font-medium text-ink-primary line-clamp-2 leading-snug">{title}</p>
-          <div className="mt-1 flex items-center gap-2 text-[10px] text-ink-muted tabular-nums">
-            <span className="font-mono">#{run.run_id}</span>
-            {timeLabel ? <span>• {timeLabel}</span> : null}
+          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-ink-muted tabular-nums whitespace-nowrap overflow-hidden">
+            <span className="font-mono shrink-0">#{run.run_id}</span>
+            {timeLabel ? <span className="truncate">• {timeLabel}</span> : null}
           </div>
         </button>
         <button
@@ -220,14 +256,27 @@ function SessionSidebar({
       aria-label="Lịch sử phiên phân tích"
     >
       <div className="p-3.5 border-b border-line space-y-2.5 shrink-0">
-        <button
-          type="button"
-          onClick={onNewSession}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white hover:bg-accent-hover transition-colors motion-reduce:transition-none"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Phân tích mới</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onNewSession}
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white hover:bg-accent-hover transition-colors motion-reduce:transition-none"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Phân tích mới</span>
+          </button>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng cột Phiên gần đây"
+              title="Thu gọn cột Phiên gần đây"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary hover:text-ink-primary transition-colors motion-reduce:transition-none"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          ) : null}
+        </div>
 
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -252,7 +301,13 @@ function SessionSidebar({
 
         <div className="space-y-1.5">
           <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Phiên gần đây</p>
-          {regularRuns.length > 0 ? (
+          {loading && regularRuns.length === 0 ? (
+            <div className="space-y-1.5" aria-label="Đang tải phiên gần đây">
+              {[0, 1, 2].map((idx) => (
+                <div key={idx} className="h-12 rounded-lg border border-line bg-elevated/60 animate-pulse" />
+              ))}
+            </div>
+          ) : regularRuns.length > 0 ? (
             <div className="space-y-1.5">{regularRuns.map(renderRunItem)}</div>
           ) : (
             <p className="px-1 text-xs text-ink-muted">
@@ -276,6 +331,7 @@ function App() {
   const [telemetryLogs, setTelemetryLogs] = useState([])
   const [activeCitations, setActiveCitations] = useState([])
   const [activeRetrievalTrace, setActiveRetrievalTrace] = useState(null)
+  const [selectedCitationId, setSelectedCitationId] = useState("")
   const [drawerTab, setDrawerTab] = useState("citations")
   const [statusPopoverOpen, setStatusPopoverOpen] = useState(false)
   const [error, setError] = useState("")
@@ -285,6 +341,8 @@ function App() {
   const [analysisMode, setAnalysisMode] = useState("auto")
   const [dataSource, setDataSource] = useState("auto")
   const [recentRuns, setRecentRuns] = useState([])
+  const [runsLoading, setRunsLoading] = useState(true)
+  const [loadingRun, setLoadingRun] = useState(false)
   const [lastPrompt, setLastPrompt] = useState("")
   const [toasts, setToasts] = useState([])
   const endRef = useRef(null)
@@ -346,7 +404,10 @@ function App() {
     api.health().then(setHealth).catch(() => null)
     api.modelInfo().then(setModelInfo).catch(() => null)
     api.knowledgeStatus().then(setKnowledgeStatus).catch(() => null)
-    api.runs({ limit: 30 }).then((d) => setRecentRuns(d.runs || [])).catch(() => null)
+    api.runs({ limit: 30 })
+      .then((d) => setRecentRuns(d.runs || []))
+      .catch(() => null)
+      .finally(() => setRunsLoading(false))
   }, [])
 
   useEffect(() => {
@@ -446,7 +507,10 @@ function App() {
         }
 
         api.health().then(setHealth).catch(() => null)
-        api.runs({ limit: 30 }).then((d) => setRecentRuns(d.runs || [])).catch(() => null)
+        api.runs({ limit: 30 })
+      .then((d) => setRecentRuns(d.runs || []))
+      .catch(() => null)
+      .finally(() => setRunsLoading(false))
         pushToast("success", "Hoàn tất phân tích", `Phiên #${activeRunId} đã hoàn thành.`)
         statusSource.close()
         logsSource.close()
@@ -531,7 +595,16 @@ function App() {
     setRouteTrace({})
     setActiveCitations([])
     setActiveRetrievalTrace(null)
-    setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", text: normalizedQuery }])
+    setSelectedCitationId("")
+    setMessages((current) => [
+      ...current,
+      { id: `user-${Date.now()}`, role: "user", text: normalizedQuery },
+      {
+        id: "thinking-pending",
+        role: "assistant",
+        text: "Đang phân tích dữ liệu, truy xuất tri thức và tổng hợp kết quả...",
+      },
+    ])
     setInput("")
 
     try {
@@ -541,15 +614,13 @@ function App() {
       })
       setActiveRunId(response.run_id)
       setBusy(true)
-      setMessages((current) => [
-        ...current,
-        {
-          id: `thinking-${response.run_id}`,
-          role: "assistant",
-          text: "Đang phân tích dữ liệu, truy xuất tri thức và tổng hợp kết quả...",
-        },
-      ])
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === "thinking-pending" ? { ...item, id: `thinking-${response.run_id}` } : item,
+        ),
+      )
     } catch (submitError) {
+      setMessages((current) => current.filter((item) => item.id !== "thinking-pending"))
       setError(submitError.message || "Không thể kích hoạt pipeline.")
     }
   }
@@ -573,7 +644,10 @@ function App() {
     setTelemetryLogs([])
     setActiveCitations([])
     setActiveRetrievalTrace(null)
+    setSelectedCitationId("")
+    setDrawerTab("citations")
     setError("")
+    closeRight()
   }
 
   async function handleTogglePin(runId, nextPinned) {
@@ -589,6 +663,8 @@ function App() {
   }
 
   async function handleReopenRun(runId) {
+    setLoadingRun(true)
+    setSelectedCitationId("")
     try {
       const detail = await api.runDetail(runId)
       const dash = detail.dashboard_data || {}
@@ -615,14 +691,17 @@ function App() {
       pushToast("info", "Đã nạp lại phiên chạy", `Phiên #${runId} đã sẵn sàng trên Workspace.`)
     } catch (reopenErr) {
       pushToast("error", "Không thể mở lại phiên", reopenErr.message)
+    } finally {
+      setLoadingRun(false)
     }
   }
 
-  function handleOpenCitations(message) {
+  function handleOpenCitations(message, citationId = "") {
     if (message) {
       setActiveCitations(message.citations || [])
       setActiveRetrievalTrace(message.retrievalTrace || null)
     }
+    setSelectedCitationId(citationId || "")
     setDrawerTab("citations")
     openRight()
   }
@@ -639,41 +718,27 @@ function App() {
   const statusLabel = busy ? "Đang xử lý" : backendDegraded ? "Cần kiểm tra" : health ? "Sẵn sàng" : "Đang kiểm tra"
 
   return (
-    <div className="h-dvh w-full max-w-full overflow-hidden flex flex-col bg-canvas text-ink-primary">
+    <div className="flex-1 min-h-0 w-full max-w-full overflow-hidden flex flex-col bg-canvas text-ink-primary">
       <header className="h-14 w-full min-w-0 shrink-0 border-b border-line bg-surface px-3 xl:px-4 flex items-center justify-between gap-2 relative z-20">
         <div className="flex items-center gap-1.5 xl:gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={toggleLeft}
             aria-label={isLeftOpen ? "Thu gọn lịch sử phiên" : "Mở lịch sử phiên"}
-            title={isLeftOpen ? "Thu gọn lịch sử phiên (Ctrl+[)" : "Mở lịch sử phiên (Ctrl+[)"}
-            className={`hidden lg:inline-flex shrink-0 items-center justify-center h-8 w-8 rounded-lg border transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            title={isLeftOpen ? "Thu gọn cột Phiên gần đây (Ctrl+[)" : "Mở cột Phiên gần đây (Ctrl+[)"}
+            className={`hidden lg:inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               isLeftOpen
                 ? "border-accent/30 bg-accent-soft text-accent-text"
                 : "border-line bg-elevated text-ink-secondary hover:text-ink-primary"
             }`}
           >
-            <PanelLeft className="w-4 h-4" />
+            <History className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Lịch sử</span>
           </button>
 
           <span className="text-sm font-semibold tracking-tight text-ink-primary truncate">
-            AI Marketing Workspace
+            AI Workspace
           </span>
-
-          <nav className="hidden sm:flex items-center gap-0.5 xl:gap-1 ml-1 xl:ml-2 shrink-0" aria-label="Điều hướng nghiệp vụ">
-            <Link
-              to="/dashboard/overview"
-              className="whitespace-nowrap text-xs font-medium px-2 py-1 xl:px-2.5 xl:py-1.5 rounded-lg text-ink-secondary hover:bg-elevated hover:text-ink-primary transition-colors motion-reduce:transition-none"
-            >
-              Bảng điều hành KPI
-            </Link>
-            <Link
-              to="/dashboard/reports"
-              className="whitespace-nowrap text-xs font-medium px-2 py-1 xl:px-2.5 xl:py-1.5 rounded-lg text-ink-secondary hover:bg-elevated hover:text-ink-primary transition-colors motion-reduce:transition-none"
-            >
-              Thư viện Báo cáo
-            </Link>
-          </nav>
         </div>
 
         <div className="flex items-center gap-1.5 xl:gap-2 shrink-0">
@@ -691,7 +756,6 @@ function App() {
                 }`}
               />
               <span className="hidden md:inline">{statusLabel}</span>
-              <span className="hidden lg:inline">· Quản trị</span>
             </button>
 
             {statusPopoverOpen ? (
@@ -734,22 +798,6 @@ function App() {
                     <dd className="font-medium text-ink-primary truncate">{resolvedModel.modelName}</dd>
                   </div>
                 </dl>
-                <div className="pt-2 border-t border-line flex flex-wrap justify-between gap-2">
-                  <Link
-                    to="/dashboard/knowledge"
-                    onClick={() => setStatusPopoverOpen(false)}
-                    className="text-[11px] font-semibold text-accent-text hover:underline"
-                  >
-                    Kho tri thức
-                  </Link>
-                  <Link
-                    to="/dashboard/settings"
-                    onClick={() => setStatusPopoverOpen(false)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
-                  >
-                    <SettingsIcon className="w-3 h-3" /> Cấu hình hệ thống
-                  </Link>
-                </div>
               </div>
             ) : null}
           </div>
@@ -784,10 +832,12 @@ function App() {
             <SessionSidebar
               width={leftWidth}
               recentRuns={recentRuns}
+              loading={runsLoading}
               activeRunId={activeRunId}
               onNewSession={handleNewSession}
               onReopenRun={handleReopenRun}
               onTogglePin={handleTogglePin}
+              onClose={toggleLeft}
             />
             <ResizeHandle
               side="left"
@@ -804,9 +854,9 @@ function App() {
         ) : null}
 
         <section className="flex-1 min-w-0 min-h-0 h-full flex flex-col overflow-hidden bg-canvas">
-          <main className="flex-1 min-h-0 overflow-y-auto px-4 py-4 xl:px-6 xl:py-5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 xl:px-6 xl:py-5">
             <div className="max-w-4xl mx-auto w-full space-y-4">
-              {!messages.length ? (
+              {!messages.length && !busy && !loadingRun ? (
                 <div className="space-y-4 pt-1">
                   <div>
                     <h1 className="text-xl xl:text-2xl font-semibold text-ink-primary tracking-tight">
@@ -843,6 +893,12 @@ function App() {
                 </div>
               ) : null}
 
+              {loadingRun && !messages.length ? (
+                <div className="rounded-xl border border-line bg-surface p-6 text-center text-xs text-ink-muted animate-pulse">
+                  Đang tải phiên phân tích...
+                </div>
+              ) : null}
+
               {messages.map((message) => (
                 <ChatBubble
                   key={message.id}
@@ -853,7 +909,7 @@ function App() {
               ))}
               <div ref={endRef} />
             </div>
-          </main>
+          </div>
 
           <footer className="shrink-0 border-t border-line bg-surface px-4 py-2.5 xl:px-6 xl:py-3">
             <div className="max-w-4xl mx-auto w-full">
@@ -952,6 +1008,7 @@ function App() {
               logs={telemetryLogs}
               citations={activeCitations}
               retrievalTrace={activeRetrievalTrace}
+              highlightedCitationId={selectedCitationId}
               busy={busy}
               activeTab={drawerTab}
               onTabChange={setDrawerTab}

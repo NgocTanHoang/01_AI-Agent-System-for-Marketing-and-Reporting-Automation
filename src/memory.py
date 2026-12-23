@@ -16,9 +16,10 @@ Lý do tách: Tránh race condition giữa lệnh SELECT (Agent đọc) và INSE
 """
 import sqlite3
 import logging
+from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 
 logger = logging.getLogger("memory_layer")
 
@@ -28,6 +29,19 @@ def _default_memory_path() -> str:
     return str(DATA_DIR / "memory.db")
 
 
+@contextmanager
+def _connect(db_path: str, *, enable_wal: bool = False) -> Iterator[sqlite3.Connection]:
+    from src.config import SQLITE_BUSY_TIMEOUT_MS
+
+    timeout_s = max(SQLITE_BUSY_TIMEOUT_MS / 1000, 1.0)
+    with closing(sqlite3.connect(db_path, timeout=timeout_s)) as conn:
+        conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        conn.execute("PRAGMA foreign_keys = ON")
+        if enable_wal:
+            conn.execute("PRAGMA journal_mode = WAL")
+        yield conn
+
+
 def init_memory_db(db_path: Optional[str] = None) -> None:
     """
     Khởi tạo memory.db với schema cho learning_signals và run_history.
@@ -35,7 +49,7 @@ def init_memory_db(db_path: Optional[str] = None) -> None:
     """
     path = db_path or _default_memory_path()
 
-    with sqlite3.connect(path) as conn:
+    with _connect(path, enable_wal=True) as conn:
         cur = conn.cursor()
 
         # Bảng 1: Learning Signals — Bài học chiến lược
@@ -114,7 +128,7 @@ def write_signal(
     init_memory_db(path)  # Ensure table exists
 
     try:
-        with sqlite3.connect(path) as conn:
+        with _connect(path) as conn:
             conn.execute(
                 """
                 INSERT INTO learning_signals (run_id, insight_type, learning_content, severity)
@@ -140,10 +154,11 @@ def read_signals(
     Dùng để inject context vào prompt cho Agent trong chu kỳ sau.
     """
     path = db_path or _default_memory_path()
-    init_memory_db(path)  # Ensure table exists
+    if not Path(path).exists():
+        init_memory_db(path)
 
     try:
-        with sqlite3.connect(path) as conn:
+        with _connect(path) as conn:
             conn.row_factory = sqlite3.Row
             resolved_filter = "AND resolved = 0" if only_unresolved else ""
             rows = conn.execute(
@@ -206,7 +221,7 @@ def mark_signal_resolved(signal_id: int, db_path: Optional[str] = None) -> bool:
     """Đánh dấu một signal đã được xử lý (resolved) để không hiện lại."""
     path = db_path or _default_memory_path()
     try:
-        with sqlite3.connect(path) as conn:
+        with _connect(path) as conn:
             conn.execute(
                 "UPDATE learning_signals SET resolved = 1 WHERE id = ?",
                 (signal_id,),
@@ -224,9 +239,10 @@ def count_recent_signals(
 ) -> int:
     """Đếm số signals được ghi trong N phút gần đây."""
     path = db_path or _default_memory_path()
-    init_memory_db(path)
+    if not Path(path).exists():
+        init_memory_db(path)
     try:
-        with sqlite3.connect(path) as conn:
+        with _connect(path) as conn:
             row = conn.execute(
                 "SELECT COUNT(*) FROM learning_signals WHERE timestamp >= datetime('now', ?)",
                 (f"-{minutes} minutes",),
@@ -246,9 +262,10 @@ def count_signals_for_run(
         return 0
 
     path = db_path or _default_memory_path()
-    init_memory_db(path)
+    if not Path(path).exists():
+        init_memory_db(path)
     try:
-        with sqlite3.connect(path) as conn:
+        with _connect(path) as conn:
             row = conn.execute(
                 """
                 SELECT COUNT(*)
@@ -286,7 +303,7 @@ def log_run(
     init_memory_db(path)
 
     try:
-        with sqlite3.connect(path) as conn:
+        with _connect(path) as conn:
             existing_pin = conn.execute(
                 "SELECT pinned FROM run_history WHERE run_id = ?", (run_id,)
             ).fetchone()
@@ -320,7 +337,8 @@ def list_run_history_records(
 ) -> list[dict]:
     """List persisted run_history rows with optional query/status/pinned filters."""
     path = db_path or _default_memory_path()
-    init_memory_db(path)
+    if not Path(path).exists():
+        init_memory_db(path)
     clauses: list[str] = []
     params: list[object] = []
     if q and q.strip():
@@ -339,7 +357,7 @@ def list_run_history_records(
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     safe_limit = min(max(int(limit), 1), 100)
-    with sqlite3.connect(path) as conn:
+    with _connect(path) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             f"""
@@ -374,7 +392,7 @@ def set_run_pinned(
     """Pin or unpin a run in memory.db."""
     path = db_path or _default_memory_path()
     init_memory_db(path)
-    with sqlite3.connect(path) as conn:
+    with _connect(path) as conn:
         cur = conn.execute(
             "UPDATE run_history SET pinned = ? WHERE run_id = ?",
             (1 if pinned else 0, run_id),

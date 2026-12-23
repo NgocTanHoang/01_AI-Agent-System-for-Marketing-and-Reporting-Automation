@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -7,6 +8,16 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from src.memory import list_run_history_records, set_run_pinned
+
+
+_SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
+
+def _validate_safe_run_id(run_id: str) -> str:
+    rid = str(run_id or "").strip()
+    if not rid or ".." in rid or "/" in rid or "\\" in rid or "\x00" in rid or not _SAFE_RUN_ID_RE.fullmatch(rid):
+        raise HTTPException(status_code=400, detail="Invalid run_id.")
+    return rid
 
 
 class PinRunRequest(BaseModel):
@@ -64,6 +75,7 @@ def create_runs_router(
 
     @router.get("/{run_id}")
     async def get_run_detail(run_id: str) -> dict[str, Any]:
+        run_id = _validate_safe_run_id(run_id)
         pipeline = pipeline_getter()
         repo = repository_getter()
         dashboard_data = repo.load_dashboard_artifact(run_id)
@@ -94,6 +106,7 @@ def create_runs_router(
 
     @router.patch("/{run_id}/pin")
     async def pin_run(run_id: str, body: PinRunRequest) -> dict[str, Any]:
+        run_id = _validate_safe_run_id(run_id)
         pipeline = pipeline_getter()
         set_run_pinned(run_id, body.pinned, db_path=pipeline.memory_db_path)
         return {"run_id": run_id, "pinned": body.pinned}

@@ -296,6 +296,36 @@
 }
 
 @media print {
+  html,
+  body,
+  #root,
+  .h-dvh,
+  .overflow-hidden,
+  .overflow-y-auto,
+  .overflow-auto,
+  main {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  aside,
+  nav,
+  header,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  table,
+  tr,
+  figure,
+  .markdown-table-wrap,
+  [data-print-avoid-break] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
   .markdown-prose,
   .markdown-prose * {
     color: #0f172a !important;

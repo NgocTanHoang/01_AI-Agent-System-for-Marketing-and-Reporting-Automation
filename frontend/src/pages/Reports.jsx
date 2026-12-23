@@ -5,7 +5,7 @@ import { BookOpen, ChevronDown, Download, Pin, PinOff, Printer, RefreshCw, Searc
 import { useOutletContext } from "react-router-dom"
 import { api } from "../api/api"
 import { sanitizeHtml } from "../utils/sanitizeHtml"
-import { cleanAssistantMarkdown } from "../utils/textSanitizers"
+import { cleanAssistantMarkdown, replaceCitationMarkersInHtml } from "../utils/textSanitizers"
 import EvidenceViewer from "../components/EvidenceViewer"
 import AbstentionBanner from "../components/AbstentionBanner"
 
@@ -14,22 +14,33 @@ function Reports() {
   const [filterMode, setFilterMode] = useState("all") // all | pinned
   const [searchQuery, setSearchQuery] = useState("")
   const [pinnedRunIds, setPinnedRunIds] = useState(new Set())
+  const [runQueryById, setRunQueryById] = useState(new Map())
   const [pinning, setPinning] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
   const [pinReloadKey, setPinReloadKey] = useState(0)
   const [runEvidence, setRunEvidence] = useState({ citations: [], abstention: null })
 
   useEffect(() => {
     let active = true
-    async function fetchPinned() {
+    async function fetchRunMetadata() {
       try {
-        const res = await api.runs({ pinned: true, limit: 100 })
+        const res = await api.runs({ limit: 100 })
         if (!active) return
-        setPinnedRunIds(new Set((res.runs || []).map((r) => r.run_id)))
+        const rows = res.runs || []
+        setPinnedRunIds(new Set(rows.filter((r) => Boolean(r.pinned)).map((r) => r.run_id)))
+        const nextQueryMap = new Map()
+        rows.forEach((r) => {
+          const text = String(r.user_query || r.market_topic || "").trim()
+          if (r.run_id && text) {
+            nextQueryMap.set(r.run_id, text)
+          }
+        })
+        setRunQueryById(nextQueryMap)
       } catch {
         // ignore if runs endpoint unavailable
       }
     }
-    fetchPinned()
+    fetchRunMetadata()
     return () => {
       active = false
     }
@@ -68,8 +79,19 @@ function Reports() {
 
   const renderedReport = useMemo(() => {
     if (!activeReport?.content) return ""
-    return sanitizeHtml(marked.parse(cleanAssistantMarkdown(activeReport.content)))
-  }, [activeReport])
+    const html = sanitizeHtml(marked.parse(cleanAssistantMarkdown(activeReport.content)))
+    return replaceCitationMarkersInHtml(html, runEvidence.citations || [])
+  }, [activeReport, runEvidence.citations])
+
+  const resolveReportTitle = (report) => {
+    if (!report) return ""
+    const directQuery = String(report.user_query || "").trim()
+    if (directQuery) return directQuery
+    const rawTitle = String(report.title || "").trim()
+    if (rawTitle && rawTitle !== "AI Marketing Intelligence Report") return rawTitle
+    const mappedQuery = report.run_id ? runQueryById.get(report.run_id) : ""
+    return mappedQuery || rawTitle || "AI Marketing Intelligence Report"
+  }
 
   const filteredReports = useMemo(() => {
     const base =
@@ -78,13 +100,20 @@ function Reports() {
         : reports || []
     const q = searchQuery.trim().toLowerCase()
     if (!q) return base
-    return base.filter(
-      (r) =>
-        String(r.title || "").toLowerCase().includes(q) ||
+    return base.filter((r) => {
+      const displayTitle = String(
+        r.user_query ||
+          (r.title && r.title !== "AI Marketing Intelligence Report" ? r.title : runQueryById.get(r.run_id)) ||
+          r.title ||
+          "",
+      ).toLowerCase()
+      return (
+        displayTitle.includes(q) ||
         String(r.run_id || "").toLowerCase().includes(q) ||
-        String(r.filename || "").toLowerCase().includes(q),
-    )
-  }, [reports, filterMode, pinnedRunIds, searchQuery])
+        String(r.filename || "").toLowerCase().includes(q)
+      )
+    })
+  }, [reports, filterMode, pinnedRunIds, searchQuery, runQueryById])
 
   const handleSelect = async (report) => {
     try {
@@ -127,6 +156,27 @@ function Reports() {
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
     notify?.("success", "Đã xuất tệp Markdown.")
+  }
+
+  const handleExportPdf = async () => {
+    if (!activeReport?.id || exportingPdf) return
+    setExportingPdf(true)
+    try {
+      const { blob, filename } = await api.downloadReportPdf(activeReport.id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+      notify?.("success", "Đã xuất báo cáo PDF điều hành.")
+    } catch (err) {
+      notify?.("error", err.message || "Không thể xuất báo cáo PDF.")
+    } finally {
+      setExportingPdf(false)
+    }
   }
 
   const handlePrint = () => {
@@ -211,7 +261,9 @@ function Reports() {
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-semibold text-ink-primary leading-snug line-clamp-2">{report.title}</p>
+                    <p className="text-sm font-semibold text-ink-primary leading-snug line-clamp-2">
+                      {resolveReportTitle(report)}
+                    </p>
                     {isPinned ? <Pin className="h-3.5 w-3.5 shrink-0 text-tone-warning-text mt-0.5" /> : null}
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ink-muted tabular-nums">
@@ -237,7 +289,7 @@ function Reports() {
         <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-3 border-b border-line pb-4 min-w-0">
           <div className="min-w-0 flex-1">
             <h2 className="text-base xl:text-lg font-semibold text-ink-primary truncate">
-              {activeReport?.title || "Nội dung báo cáo chi tiết"}
+              {activeReport ? resolveReportTitle(activeReport) : "Nội dung báo cáo chi tiết"}
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted truncate">
               {activeReport
@@ -267,10 +319,19 @@ function Reports() {
               <button
                 type="button"
                 onClick={handlePrint}
-                className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover transition-colors motion-reduce:transition-none"
+                className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink-primary hover:border-line-strong transition-colors motion-reduce:transition-none"
               >
                 <Printer className="h-3.5 w-3.5" />
-                <span>In / PDF</span>
+                <span>In trang</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportingPdf}
+                onClick={handleExportPdf}
+                className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors motion-reduce:transition-none"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{exportingPdf ? "Đang tạo PDF..." : "Xuất PDF"}</span>
               </button>
             </div>
           ) : null}
